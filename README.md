@@ -108,3 +108,4 @@ Bagian ini diperbarui setiap minggu mengikuti tahapan modul praktikum untuk memu
 - [ ] Pembangunan antarmuka terisolasi & mesin status konfiguratif untuk **P-A04 (Manajemen Pesanan)**.
 - [ ] Agregasi metrik lintas modul secara menyeluruh pada **P-A01 (Dashboard Admin)** dan halaman autentikasi **P-A00 (Login Admin)**.
 - [ ] Pengujian integrasi *end-to-end* lintas entitas (*Produk — Stok — Pesanan*) & *deployment*.
+

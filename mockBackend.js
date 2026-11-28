@@ -1,11 +1,29 @@
 // mockBackend.js
-// Standalone Node.js HTTP Backend Server for Sportiva Catalog (Module 10)
-// Runs on port 4000 without requiring any external dependencies!
+// Standalone Zero-Dependency Node.js HTTP Backend Fallback for Sportiva Catalog (Module 10)
+// Implements full CRUD, HS256 JWT RBAC (401/403), Validation (422), Business Rules (409), and CORS.
 
 const http = require('http');
 const url = require('url');
+const crypto = require('crypto');
 
-const PORT = process.env.PORT || 4000;
+const PORT = Number(process.env.PORT) || 4000;
+const JWT_SECRET = process.env.JWT_SECRET || 'sportiva-dev-secret-p10';
+
+const CATEGORIES = [
+  { id: 1, name: 'Sepatu', status: 'active' },
+  { id: 2, name: 'Alat Olahraga', status: 'active' },
+  { id: 3, name: 'Pakaian', status: 'active' },
+  { id: 4, name: 'Raket & Badminton', status: 'active' },
+  { id: 5, name: 'Aksesoris & Gym', status: 'active' },
+  { id: 6, name: 'Arsip Lama', status: 'inactive' },
+];
+
+const TEST_USERS = [
+  { id: 1, email: 'admin@sportiva.co.id', name: 'Admin Sportiva', role: 'Admin' },
+  { id: 1, email: 'seller1@sportiva.co.id', name: 'Seller Pemilik (ID 1)', role: 'Seller' },
+  { id: 2, email: 'seller2@sportiva.co.id', name: 'Seller Lain (ID 2)', role: 'Seller' },
+  { id: 3, email: 'customer@sportiva.co.id', name: 'Customer Umum', role: 'Customer' },
+];
 
 let products = [
   {
@@ -82,6 +100,73 @@ let products = [
   },
 ];
 
+function base64UrlEncode(input) {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+function base64UrlDecode(str) {
+  const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
+  return Buffer.from(str.replace(/-/g, '+').replace(/_/g, '/') + pad, 'base64').toString('utf8');
+}
+
+function signJwt(payload) {
+  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const exp = Math.floor(Date.now() / 1000) + 86400;
+  const body = base64UrlEncode(JSON.stringify({ ...payload, exp }));
+  const sig = crypto
+    .createHmac('sha256', JWT_SECRET)
+    .update(`${header}.${body}`)
+    .digest('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+  return `${header}.${body}.${sig}`;
+}
+
+function verifyJwt(token) {
+  const parts = String(token).split('.');
+  if (parts.length !== 3) return null;
+  const [header, body, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', JWT_SECRET)
+    .update(`${header}.${body}`)
+    .digest('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+  if (sig !== expectedSig) return null;
+  try {
+    const decoded = JSON.parse(base64UrlDecode(body));
+    if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function requireAuth(req, res) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) {
+    sendJson(res, 401, {
+      error: { code: 'UNAUTHORIZED', message: 'Token autentikasi tidak ditemukan' },
+    });
+    return null;
+  }
+  const token = header.slice(7).trim();
+  const user = verifyJwt(token);
+  if (!user) {
+    sendJson(res, 401, {
+      error: { code: 'UNAUTHORIZED', message: 'Token JWT tidak valid atau kedaluwarsa' },
+    });
+    return null;
+  }
+  return user;
+}
+
 const sendJson = (res, statusCode, payload) => {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -92,8 +177,45 @@ const sendJson = (res, statusCode, payload) => {
   res.end(JSON.stringify(payload));
 };
 
+const attachCategory = (product) => ({
+  ...product,
+  category: CATEGORIES.find((c) => Number(c.id) === Number(product.category_id)) || null,
+});
+
+function validateInput(body, { requireAll = true } = {}) {
+  const errors = {};
+  const { name, category_id, price, stock, status } = body || {};
+
+  if (requireAll || name !== undefined) {
+    if (typeof name !== 'string' || name.trim().length < 3) {
+      errors.name = 'Nama minimal 3 karakter';
+    }
+  }
+  if (requireAll || price !== undefined) {
+    const numPrice = Number(price);
+    if (price === '' || price === null || price === undefined || Number.isNaN(numPrice) || numPrice <= 0) {
+      errors.price = 'Harga harus > 0';
+    }
+  }
+  if (stock !== undefined && stock !== null && stock !== '') {
+    const numStock = Number(stock);
+    if (Number.isNaN(numStock) || !Number.isInteger(numStock) || numStock < 0) {
+      errors.stock = 'Stok tidak boleh negatif';
+    }
+  }
+  if (requireAll || category_id !== undefined) {
+    const numCat = Number(category_id);
+    if (!category_id || Number.isNaN(numCat) || numCat <= 0) {
+      errors.category_id = 'Kategori wajib diisi';
+    }
+  }
+  if (status !== undefined && !['active', 'draft', 'archived'].includes(status)) {
+    errors.status = 'Status harus bernilai active, draft, atau archived';
+  }
+  return errors;
+}
+
 const server = http.createServer((req, res) => {
-  // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
@@ -107,7 +229,6 @@ const server = http.createServer((req, res) => {
   const pathname = parsedUrl.pathname;
   const query = parsedUrl.query;
 
-  // Buffer JSON body if method has body
   let bodyData = '';
   req.on('data', (chunk) => {
     bodyData += chunk;
@@ -119,20 +240,55 @@ const server = http.createServer((req, res) => {
       try {
         body = JSON.parse(bodyData);
       } catch {
-        // invalid json
+        return sendJson(res, 400, {
+          error: { code: 'BAD_REQUEST', message: 'Format JSON tidak valid' },
+        });
       }
     }
 
-    // 1. GET /api/v1/products (READ LIST)
+    if (pathname === '/api/v1/health' && req.method === 'GET') {
+      return sendJson(res, 200, {
+        data: { status: 'ok', service: 'sportiva-mock-backend' },
+        message: 'Mock Backend berjalan normal',
+      });
+    }
+
+    if (pathname === '/api/v1/auth/demo-tokens' && req.method === 'GET') {
+      return sendJson(res, 200, {
+        data: TEST_USERS.map((u) => ({ ...u, token: signJwt(u) })),
+        message: 'Token pengujian RBAC tersedia',
+      });
+    }
+
+    if (pathname === '/api/v1/auth/login' && req.method === 'POST') {
+      const user = TEST_USERS.find((u) => u.email === body.email);
+      if (!user) {
+        return sendJson(res, 401, {
+          error: { code: 'UNAUTHORIZED', message: 'Kredensial tidak valid' },
+        });
+      }
+      return sendJson(res, 200, {
+        data: { user, token: signJwt(user) },
+        message: 'Login berhasil',
+      });
+    }
+
+    // 1. GET /api/v1/products
     if (pathname === '/api/v1/products' && req.method === 'GET') {
       let filtered = [...products];
-      const q = query.q ? query.q.toLowerCase() : null;
+      const q = query.q ? String(query.q).trim().toLowerCase() : null;
       const category = query.category;
       const status = query.status;
-      const sort = query.sort || 'created_at';
-      const order = (query.order || 'desc').toLowerCase();
+      const sort = ['created_at', 'price', 'name'].includes(query.sort) ? query.sort : 'created_at';
+      const order = String(query.order || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
       const page = parseInt(query.page || '1', 10);
       const limit = parseInt(query.limit || '10', 10);
+
+      if (Number.isNaN(page) || page <= 0 || Number.isNaN(limit) || limit <= 0) {
+        return sendJson(res, 400, {
+          error: { code: 'BAD_REQUEST', message: 'Parameter page/limit harus integer positif' },
+        });
+      }
 
       if (q) {
         filtered = filtered.filter(
@@ -168,7 +324,7 @@ const server = http.createServer((req, res) => {
 
       const total = filtered.length;
       const offset = (page - 1) * limit;
-      const paginated = filtered.slice(offset, offset + limit);
+      const paginated = filtered.slice(offset, offset + limit).map(attachCategory);
 
       return sendJson(res, 200, {
         data: paginated,
@@ -178,61 +334,78 @@ const server = http.createServer((req, res) => {
       });
     }
 
-    // 2. GET /api/v1/products/:id (READ DETAIL)
+    // 2. GET /api/v1/products/:id
     const detailMatch = pathname.match(/^\/api\/v1\/products\/([^/]+)$/);
     if (detailMatch && req.method === 'GET') {
-      const id = detailMatch[1];
-      const found = products.find((p) => String(p.id) === String(id));
+      const id = parseInt(detailMatch[1], 10);
+      if (Number.isNaN(id) || id <= 0) {
+        return sendJson(res, 400, {
+          error: { code: 'BAD_REQUEST', message: 'ID produk harus berupa integer positif' },
+        });
+      }
+      const found = products.find((p) => Number(p.id) === id);
       if (!found) {
         return sendJson(res, 404, {
           error: { code: 'NOT_FOUND', message: 'Produk tidak ditemukan' },
         });
       }
-      return sendJson(res, 200, { data: found });
+      return sendJson(res, 200, { data: attachCategory(found) });
     }
 
-    // 3. POST /api/v1/products (CREATE)
+    // 3. POST /api/v1/products
     if (pathname === '/api/v1/products' && req.method === 'POST') {
-      const { name, category_id, price, stock, description, status, sku, image_url } = body;
+      const user = requireAuth(req, res);
+      if (!user) return;
 
-      const errors = {};
-      if (!name || name.trim().length < 3) errors.name = 'Nama minimal 3 karakter';
-      if (!price || Number(price) <= 0) errors.price = 'Harga harus > 0';
-      if (stock === undefined || stock === null || Number(stock) < 0) errors.stock = 'Stok tidak boleh negatif';
-      if (!category_id) errors.category_id = 'Kategori wajib diisi';
+      if (!['Admin', 'Seller'].includes(user.role)) {
+        return sendJson(res, 403, {
+          error: { code: 'FORBIDDEN', message: 'Akses ditolak' },
+        });
+      }
 
+      const errors = validateInput(body, { requireAll: true });
       if (Object.keys(errors).length > 0) {
         return sendJson(res, 422, {
           error: { code: 'VALIDATION_ERROR', message: 'Periksa input', fields: errors },
         });
       }
 
+      const cat = CATEGORIES.find((c) => Number(c.id) === Number(body.category_id));
+      if (!cat || cat.status !== 'active') {
+        return sendJson(res, 409, {
+          error: { code: 'BUSINESS_RULE', message: 'Kategori tidak valid' },
+        });
+      }
+
       const newId = products.length ? Math.max(...products.map((p) => Number(p.id) || 0)) + 1 : 1;
       const newProduct = {
         id: newId,
-        name: name.trim(),
-        sku: sku || `SPV-${String(newId).padStart(3, '0')}`,
-        category_id: Number(category_id),
-        price: Number(price),
-        stock: Number(stock) || 0,
-        description: description || '',
-        status: status || 'draft',
-        image_url: image_url || '',
-        seller_id: 1,
+        name: body.name.trim(),
+        sku: body.sku ? String(body.sku).trim() : `SPV-${String(newId).padStart(3, '0')}`,
+        category_id: Number(body.category_id),
+        price: Number(body.price),
+        stock: body.stock !== undefined && body.stock !== '' ? Number(body.stock) : 0,
+        description: body.description ? String(body.description).trim() : '',
+        status: body.status || 'draft',
+        image_url: body.image_url ? String(body.image_url).trim() : '',
+        seller_id: user.id,
         created_at: new Date().toISOString(),
       };
 
       products.unshift(newProduct);
       return sendJson(res, 201, {
-        data: newProduct,
+        data: attachCategory(newProduct),
         message: 'Produk berhasil dibuat',
       });
     }
 
-    // 4. PATCH /api/v1/products/:id (UPDATE)
+    // 4. PATCH /api/v1/products/:id
     if (detailMatch && req.method === 'PATCH') {
-      const id = detailMatch[1];
-      const index = products.findIndex((p) => String(p.id) === String(id));
+      const user = requireAuth(req, res);
+      if (!user) return;
+
+      const id = parseInt(detailMatch[1], 10);
+      const index = products.findIndex((p) => Number(p.id) === id);
       if (index === -1) {
         return sendJson(res, 404, {
           error: { code: 'NOT_FOUND', message: 'Produk tidak ditemukan' },
@@ -241,36 +414,78 @@ const server = http.createServer((req, res) => {
 
       const product = products[index];
 
-      // Business rule: Archived cannot transition to active directly
+      if (
+        !['Admin', 'Seller'].includes(user.role) ||
+        (user.role !== 'Admin' && Number(product.seller_id) !== Number(user.id))
+      ) {
+        return sendJson(res, 403, {
+          error: { code: 'FORBIDDEN', message: 'Bukan pemilik data' },
+        });
+      }
+
+      const errors = validateInput(body, { requireAll: false });
+      if (Object.keys(errors).length > 0) {
+        return sendJson(res, 422, {
+          error: { code: 'VALIDATION_ERROR', message: 'Periksa input', fields: errors },
+        });
+      }
+
+      if (body.category_id !== undefined) {
+        const cat = CATEGORIES.find((c) => Number(c.id) === Number(body.category_id));
+        if (!cat || cat.status !== 'active') {
+          return sendJson(res, 409, {
+            error: { code: 'BUSINESS_RULE', message: 'Kategori tidak valid' },
+          });
+        }
+      }
+
       if (body.status === 'active' && product.status === 'archived') {
         return sendJson(res, 409, {
           error: { code: 'CONFLICT', message: 'Produk terarsip tidak bisa diaktifkan' },
         });
       }
 
-      const updated = {
-        ...product,
-        ...body,
-        id: product.id,
-        price: body.price !== undefined ? Number(body.price) : product.price,
-        stock: body.stock !== undefined ? Number(body.stock) : product.stock,
-        category_id: body.category_id !== undefined ? Number(body.category_id) : product.category_id,
-      };
+      const updatable = ['name', 'sku', 'category_id', 'price', 'stock', 'description', 'status', 'image_url'];
+      const updated = { ...product };
+      updatable.forEach((field) => {
+        if (body[field] !== undefined) {
+          if (field === 'price' || field === 'stock' || field === 'category_id') {
+            updated[field] = Number(body[field]);
+          } else if (typeof body[field] === 'string') {
+            updated[field] = body[field].trim();
+          } else {
+            updated[field] = body[field];
+          }
+        }
+      });
 
       products[index] = updated;
       return sendJson(res, 200, {
-        data: updated,
+        data: attachCategory(updated),
         message: 'Produk diperbarui',
       });
     }
 
-    // 5. DELETE /api/v1/products/:id (DELETE)
+    // 5. DELETE /api/v1/products/:id
     if (detailMatch && req.method === 'DELETE') {
-      const id = detailMatch[1];
-      const index = products.findIndex((p) => String(p.id) === String(id));
+      const user = requireAuth(req, res);
+      if (!user) return;
+
+      const id = parseInt(detailMatch[1], 10);
+      const index = products.findIndex((p) => Number(p.id) === id);
       if (index === -1) {
         return sendJson(res, 404, {
           error: { code: 'NOT_FOUND', message: 'Produk tidak ditemukan' },
+        });
+      }
+
+      const product = products[index];
+      if (
+        !['Admin', 'Seller'].includes(user.role) ||
+        (user.role !== 'Admin' && Number(product.seller_id) !== Number(user.id))
+      ) {
+        return sendJson(res, 403, {
+          error: { code: 'FORBIDDEN', message: 'Bukan pemilik data' },
         });
       }
 
@@ -280,7 +495,6 @@ const server = http.createServer((req, res) => {
       });
     }
 
-    // 404 for unknown route
     return sendJson(res, 404, {
       error: { code: 'NOT_FOUND', message: 'Endpoint tidak ditemukan' },
     });
@@ -288,10 +502,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`=======================================================`);
-  console.log(` Sportiva Backend API Server (Module 10)`);
-  console.log(` Berjalan di: http://localhost:${PORT}/api/v1/products`);
-  console.log(` CORS diaktifkan untuk frontend (port 5173)`);
-  console.log(`=======================================================`);
+  console.log(`Sportiva Mock Backend (Port ${PORT}) aktif di http://localhost:${PORT}/api/v1/products`);
 });
-

@@ -46,6 +46,11 @@ export const PRODUCT_CATEGORIES = [
   { id: 5, name: 'Aksesoris & Gym', status: 'active' },
 ];
 
+const ALL_MOCK_CATEGORIES = [
+  ...PRODUCT_CATEGORIES,
+  { id: 6, name: 'Arsip Lama', status: 'inactive' },
+];
+
 const INITIAL_MOCK_PRODUCTS = [
   {
     id: 1,
@@ -67,7 +72,7 @@ const INITIAL_MOCK_PRODUCTS = [
     price: 200000,
     stock: 10,
     status: 'active',
-    description: 'Size: 5 • Standar FIFA Certified • Bahan kulit sintesis PU tahan aus',
+    description: 'Size: 5 • Standar FIFA Certified • Kulit sintesis PU tahan aus',
     seller_id: 1,
     created_at: '2026-03-14T09:30:00.000Z',
   },
@@ -79,7 +84,7 @@ const INITIAL_MOCK_PRODUCTS = [
     price: 150000,
     stock: 0,
     status: 'draft',
-    description: 'Size: S, M, L, XL • Dri-Fit Athletic • Bahan cepat kering menyerap keringat',
+    description: 'Size: S, M, L, XL • Dri-Fit Athletic • Cepat kering menyerap keringat',
     seller_id: 1,
     created_at: '2026-03-13T10:15:00.000Z',
   },
@@ -91,7 +96,7 @@ const INITIAL_MOCK_PRODUCTS = [
     price: 750000,
     stock: 12,
     status: 'active',
-    description: 'Tension 30 lbs • High Carbon Fiber • Termasuk grip dan senar premium',
+    description: 'Tension 30 lbs • High Carbon Fiber • Senar & grip premium',
     seller_id: 1,
     created_at: '2026-03-12T14:20:00.000Z',
   },
@@ -121,13 +126,44 @@ const INITIAL_MOCK_PRODUCTS = [
   },
 ];
 
+function decodeMockUserFromToken(token) {
+  if (!token) return null;
+  const parts = String(token).split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const pad = parts[1].length % 4 === 0 ? '' : '='.repeat(4 - (parts[1].length % 4));
+    const json = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/') + pad);
+    const decoded = JSON.parse(json);
+    if (!decoded || !decoded.role) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+export function createLocalDemoTokens() {
+  const encode = (obj) =>
+    btoa(JSON.stringify(obj)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const header = encode({ alg: 'HS256', typ: 'JWT' });
+  const users = [
+    { id: 1, email: 'admin@sportiva.co.id', name: 'Admin Sportiva', role: 'Admin' },
+    { id: 1, email: 'seller1@sportiva.co.id', name: 'Seller Pemilik (ID 1)', role: 'Seller' },
+    { id: 2, email: 'seller2@sportiva.co.id', name: 'Seller Lain (ID 2)', role: 'Seller' },
+    { id: 3, email: 'customer@sportiva.co.id', name: 'Customer Umum', role: 'Customer' },
+  ];
+  return users.map((u) => ({
+    ...u,
+    token: `${header}.${encode({ ...u, exp: Math.floor(Date.now() / 1000) + 86400 })}.demo_sig`,
+  }));
+}
+
 function getMockData() {
   const stored = localStorage.getItem(MOCK_STORAGE_KEY);
   if (stored) {
     try {
       return JSON.parse(stored);
     } catch {
-      // fallback
+      // fallback to initial seed
     }
   }
   localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(INITIAL_MOCK_PRODUCTS));
@@ -138,10 +174,54 @@ function saveMockData(list) {
   localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(list));
 }
 
-/**
- * In-memory / LocalStorage Mock Controller matching productController.js
- */
+function validateMockInput(body, { requireAll = true } = {}) {
+  const errors = {};
+  const { name, category_id, price, stock, status } = body || {};
+  if (requireAll || name !== undefined) {
+    if (typeof name !== 'string' || name.trim().length < 3) errors.name = 'Nama minimal 3 karakter';
+  }
+  if (requireAll || price !== undefined) {
+    const numPrice = Number(price);
+    if (price === '' || price === null || price === undefined || Number.isNaN(numPrice) || numPrice <= 0) {
+      errors.price = 'Harga harus > 0';
+    }
+  }
+  if (stock !== undefined && stock !== null && stock !== '') {
+    const numStock = Number(stock);
+    if (Number.isNaN(numStock) || !Number.isInteger(numStock) || numStock < 0) {
+      errors.stock = 'Stok tidak boleh negatif';
+    }
+  }
+  if (requireAll || category_id !== undefined) {
+    if (!category_id || Number(category_id) <= 0) errors.category_id = 'Kategori wajib diisi';
+  }
+  if (status !== undefined && !['active', 'draft', 'archived'].includes(status)) {
+    errors.status = 'Status harus bernilai active, draft, atau archived';
+  }
+  return errors;
+}
+
 function handleMockRequest(endpoint, { method = 'GET', body, params } = {}) {
+  if (endpoint === '/auth/demo-tokens' && method === 'GET') {
+    return { data: createLocalDemoTokens(), message: 'Token demo lokal tersedia' };
+  }
+
+  if (endpoint === '/auth/login' && method === 'POST') {
+    const emailInput = String(body?.email || '').trim().toLowerCase();
+    const matched = createLocalDemoTokens().find(
+      (u) => u.email.toLowerCase() === emailInput
+    );
+    if (!matched) {
+      throw new ApiError({
+        status: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Kredensial tidak valid',
+      });
+    }
+    const { token, ...user } = matched;
+    return { data: { user, token }, message: 'Login berhasil' };
+  }
+
   const products = getMockData();
 
   // 1. GET /products (List)
@@ -189,12 +269,7 @@ function handleMockRequest(endpoint, { method = 'GET', body, params } = {}) {
     const offset = (page - 1) * limit;
     const paged = result.slice(offset, offset + limit);
 
-    return {
-      data: paged,
-      total,
-      page,
-      limit,
-    };
+    return { data: paged, total, page, limit };
   }
 
   // 2. GET /products/:id (Detail)
@@ -203,54 +278,49 @@ function handleMockRequest(endpoint, { method = 'GET', body, params } = {}) {
     const id = detailMatch[1];
     const found = products.find((p) => String(p.id) === String(id));
     if (!found) {
-      throw new ApiError({
-        status: 404,
-        code: 'NOT_FOUND',
-        message: 'Produk tidak ditemukan',
-      });
+      throw new ApiError({ status: 404, code: 'NOT_FOUND', message: 'Produk tidak ditemukan' });
     }
     return { data: found };
   }
 
+  // Protected write endpoints enforce Bearer token & RBAC even in Mock Mode
+  const user = decodeMockUserFromToken(getAuthToken());
+  if (!user) {
+    throw new ApiError({
+      status: 401,
+      code: 'UNAUTHORIZED',
+      message: 'Token autentikasi tidak ditemukan atau tidak valid. Klik "Set Bearer Token" di kanan atas.',
+    });
+  }
+
   // 3. POST /products (Create)
   if (endpoint === '/products' && method === 'POST') {
-    const { name, category_id, price, stock, description, status, sku, image_url } = body || {};
-    const errors = {};
-    if (!name || name.trim().length < 3) errors.name = 'Nama minimal 3 karakter';
-    if (!price || Number(price) <= 0) errors.price = 'Harga harus > 0';
-    if (stock === undefined || stock === null || Number(stock) < 0) errors.stock = 'Stok tidak boleh negatif';
-    if (!category_id) errors.category_id = 'Kategori wajib diisi';
-
-    if (Object.keys(errors).length > 0) {
-      throw new ApiError({
-        status: 422,
-        code: 'VALIDATION_ERROR',
-        message: 'Periksa input',
-        fields: errors,
-      });
+    if (!['Admin', 'Seller'].includes(user.role)) {
+      throw new ApiError({ status: 403, code: 'FORBIDDEN', message: 'Akses ditolak' });
     }
 
-    const cat = PRODUCT_CATEGORIES.find((c) => String(c.id) === String(category_id));
+    const errors = validateMockInput(body, { requireAll: true });
+    if (Object.keys(errors).length > 0) {
+      throw new ApiError({ status: 422, code: 'VALIDATION_ERROR', message: 'Periksa input', fields: errors });
+    }
+
+    const cat = ALL_MOCK_CATEGORIES.find((c) => String(c.id) === String(body.category_id));
     if (!cat || cat.status !== 'active') {
-      throw new ApiError({
-        status: 409,
-        code: 'BUSINESS_RULE',
-        message: 'Kategori tidak valid',
-      });
+      throw new ApiError({ status: 409, code: 'BUSINESS_RULE', message: 'Kategori tidak valid' });
     }
 
     const newId = products.length ? Math.max(...products.map((p) => Number(p.id) || 0)) + 1 : 1;
     const newProduct = {
       id: newId,
-      name: name.trim(),
-      sku: sku || `SPV-${String(newId).padStart(3, '0')}`,
-      category_id: Number(category_id),
-      price: Number(price),
-      stock: Number(stock) || 0,
-      description: description || '',
-      status: status || 'draft',
-      image_url: image_url || '',
-      seller_id: 1,
+      name: body.name.trim(),
+      sku: body.sku || `SPV-${String(newId).padStart(3, '0')}`,
+      category_id: Number(body.category_id),
+      price: Number(body.price),
+      stock: Number(body.stock) || 0,
+      description: body.description || '',
+      status: body.status || 'draft',
+      image_url: body.image_url || '',
+      seller_id: user.id,
       created_at: new Date().toISOString(),
     };
 
@@ -264,16 +334,30 @@ function handleMockRequest(endpoint, { method = 'GET', body, params } = {}) {
     const id = detailMatch[1];
     const index = products.findIndex((p) => String(p.id) === String(id));
     if (index === -1) {
-      throw new ApiError({
-        status: 404,
-        code: 'NOT_FOUND',
-        message: 'Produk tidak ditemukan',
-      });
+      throw new ApiError({ status: 404, code: 'NOT_FOUND', message: 'Produk tidak ditemukan' });
     }
 
     const product = products[index];
 
-    // Business rule: Cannot activate archived product directly
+    if (
+      !['Admin', 'Seller'].includes(user.role) ||
+      (user.role !== 'Admin' && Number(product.seller_id) !== Number(user.id))
+    ) {
+      throw new ApiError({ status: 403, code: 'FORBIDDEN', message: 'Bukan pemilik data' });
+    }
+
+    const errors = validateMockInput(body, { requireAll: false });
+    if (Object.keys(errors).length > 0) {
+      throw new ApiError({ status: 422, code: 'VALIDATION_ERROR', message: 'Periksa input', fields: errors });
+    }
+
+    if (body.category_id !== undefined) {
+      const cat = ALL_MOCK_CATEGORIES.find((c) => String(c.id) === String(body.category_id));
+      if (!cat || cat.status !== 'active') {
+        throw new ApiError({ status: 409, code: 'BUSINESS_RULE', message: 'Kategori tidak valid' });
+      }
+    }
+
     if (body.status === 'active' && product.status === 'archived') {
       throw new ApiError({
         status: 409,
@@ -282,14 +366,16 @@ function handleMockRequest(endpoint, { method = 'GET', body, params } = {}) {
       });
     }
 
-    const updated = {
-      ...product,
-      ...body,
-      id: product.id, // prevent ID overwrite
-      price: body.price !== undefined ? Number(body.price) : product.price,
-      stock: body.stock !== undefined ? Number(body.stock) : product.stock,
-      category_id: body.category_id !== undefined ? Number(body.category_id) : product.category_id,
-    };
+    const updatable = ['name', 'sku', 'category_id', 'price', 'stock', 'description', 'status', 'image_url'];
+    const updated = { ...product };
+    updatable.forEach((field) => {
+      if (body[field] !== undefined) {
+        updated[field] =
+          field === 'price' || field === 'stock' || field === 'category_id'
+            ? Number(body[field])
+            : body[field];
+      }
+    });
 
     products[index] = updated;
     saveMockData(products);
@@ -301,11 +387,15 @@ function handleMockRequest(endpoint, { method = 'GET', body, params } = {}) {
     const id = detailMatch[1];
     const index = products.findIndex((p) => String(p.id) === String(id));
     if (index === -1) {
-      throw new ApiError({
-        status: 404,
-        code: 'NOT_FOUND',
-        message: 'Produk tidak ditemukan',
-      });
+      throw new ApiError({ status: 404, code: 'NOT_FOUND', message: 'Produk tidak ditemukan' });
+    }
+
+    const product = products[index];
+    if (
+      !['Admin', 'Seller'].includes(user.role) ||
+      (user.role !== 'Admin' && Number(product.seller_id) !== Number(user.id))
+    ) {
+      throw new ApiError({ status: 403, code: 'FORBIDDEN', message: 'Bukan pemilik data' });
     }
 
     products.splice(index, 1);
@@ -313,18 +403,10 @@ function handleMockRequest(endpoint, { method = 'GET', body, params } = {}) {
     return { message: 'Produk berhasil dihapus' };
   }
 
-  throw new ApiError({
-    status: 404,
-    code: 'NOT_FOUND',
-    message: 'Endpoint tidak ditemukan',
-  });
+  throw new ApiError({ status: 404, code: 'NOT_FOUND', message: 'Endpoint tidak ditemukan' });
 }
 
-/**
- * Core HTTP client wrapper with intelligent Mock fallback
- */
 export async function apiRequest(endpoint, { method = 'GET', body, params, requireAuth = false } = {}) {
-  // If mock mode is active, handle locally
   if (isMockMode()) {
     return new Promise((resolve, reject) => {
       setTimeout(() => {
@@ -334,7 +416,7 @@ export async function apiRequest(endpoint, { method = 'GET', body, params, requi
         } catch (err) {
           reject(err);
         }
-      }, 150); // simulate realistic network latency
+      }, 150);
     });
   }
 
@@ -354,8 +436,8 @@ export async function apiRequest(endpoint, { method = 'GET', body, params, requi
   }
 
   const token = getAuthToken();
-  if (token || requireAuth) {
-    if (token) headers.Authorization = `Bearer ${token}`;
+  if ((token || requireAuth) && token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   let response;
@@ -413,6 +495,11 @@ function getDefaultErrorMessage(status) {
       return 'Gangguan server internal. Silakan coba beberapa saat lagi.';
   }
 }
+
+export const authApi = {
+  getDemoTokens: () => apiRequest('/auth/demo-tokens', { method: 'GET' }),
+  login: (email) => apiRequest('/auth/login', { method: 'POST', body: { email } }),
+};
 
 export const productApi = {
   getProducts: (queryParams = {}) =>

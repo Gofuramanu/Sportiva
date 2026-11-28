@@ -1,0 +1,19 @@
+{
+  "name": "sportiva-backend-api",
+  "version": "1.0.0",
+  "description": "Sportiva Backoffice REST API (Module 10: Product Management CRUD)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node tests/run-e2e.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "sequelize": "^6.37.5",
+    "sqlite3": "^5.1.7"
+  }
+}

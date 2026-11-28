@@ -1,6 +1,14 @@
 // src/pages/ProductManagementPage.jsx
 import React, { useState, useEffect, useCallback } from 'react';
-import { productApi, getAuthToken, setAuthToken, isMockMode, setMockMode } from '../services/api';
+import {
+  productApi,
+  authApi,
+  createLocalDemoTokens,
+  getAuthToken,
+  setAuthToken,
+  isMockMode,
+  setMockMode,
+} from '../services/api';
 import ProductTable from '../components/ProductTable';
 import ProductFormModal from '../components/ProductFormModal';
 import ToastNotification from '../components/ToastNotification';
@@ -48,7 +56,7 @@ function writeFiltersToUrl(filters) {
   window.history.replaceState(null, '', nextUrl);
 }
 
-export default function ProductManagementPage() {
+export default function ProductManagementPage({ embedded = false }) {
   // Active Backoffice Screen: 'P-A02' (Kelola Produk) or 'P-A01' (Dashboard Admin)
   const [activeScreen, setActiveScreen] = useState('P-A02');
 
@@ -77,6 +85,20 @@ export default function ProductManagementPage() {
   // Bearer Token Auth Drawer/Popover
   const [tokenInput, setTokenInput] = useState(getAuthToken);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [demoTokens, setDemoTokens] = useState([]);
+
+  const handleOpenAuthModal = async () => {
+    setTokenInput(getAuthToken());
+    setShowAuthModal(true);
+    try {
+      const res = await authApi.getDemoTokens();
+      if (Array.isArray(res?.data)) {
+        setDemoTokens(res.data);
+      }
+    } catch {
+      setDemoTokens(createLocalDemoTokens());
+    }
+  };
 
   const pushToast = useCallback((toast) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -278,14 +300,276 @@ export default function ProductManagementPage() {
         ) / 10
       : 0;
 
-  return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-zinc-950 dark:text-zinc-100">
-      {/* Floating Toast Notification Manager */}
+  const pA02Content = (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-xs text-slate-500 dark:text-zinc-500">
+            Backoffice &rsaquo;{' '}
+            <span className="font-semibold text-slate-800 dark:font-medium dark:text-zinc-300">
+              Katalog Produk
+            </span>
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-zinc-100">
+            Kelola Produk
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
+            Kelola informasi produk, SKU, variasi stok, dan ketersediaan di katalog Sportiva.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {embedded && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleToggleMock(!mockActive)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                  mockActive
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    mockActive ? 'bg-indigo-500 dark:bg-indigo-400' : 'bg-slate-400 dark:bg-zinc-600'
+                  }`}
+                />
+                {mockActive ? 'Mode Demo (Mock Data)' : 'Mode Server API'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenAuthModal}
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                  getAuthToken()
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+                    : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    getAuthToken() ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-amber-500 dark:bg-amber-400'
+                  }`}
+                />
+                {getAuthToken() ? 'Bearer Token Aktif' : 'Set Bearer Token'}
+              </button>
+            </>
+          )}
+
+          <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+            <div>
+              <p className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
+                Total SKU
+              </p>
+              <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+                {isLoading ? '...' : `${totalProducts} Item`}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:shadow-lg dark:shadow-emerald-500/20 dark:hover:bg-emerald-400 cursor-pointer"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
+            </svg>
+            Tambah Produk
+          </button>
+        </div>
+      </div>
+
+      <ProductTable
+        products={products}
+        total={totalProducts}
+        filters={filters}
+        onFilterChange={handleFilterChange}
+        onResetFilters={handleResetFilters}
+        onEdit={handleOpenEdit}
+        onDelete={handleDeleteProduct}
+        onCreateNew={handleOpenCreate}
+        onRetryFetch={fetchProducts}
+        onEnableMock={() => handleToggleMock(true)}
+        isLoading={isLoading}
+        fetchError={fetchError}
+        deletingId={deletingId}
+      />
+
+      <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-3">
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/70">
+          <div>
+            <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
+              Ketersediaan Stok
+            </p>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-emerald-400">
+              {isLoading ? '...' : `${stockAvailabilityPct}%`}
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
+              Persentase SKU halaman aktif siap dikirim
+            </p>
+          </div>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-400">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/70">
+          <div>
+            <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
+              Peringatan Restock
+            </p>
+            <p className="mt-2 text-2xl font-extrabold text-rose-600 dark:text-rose-400">
+              {isLoading ? '...' : `${lowStockCount} SKU`}
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
+              Stok berada di bawah ambang 5 unit
+            </p>
+          </div>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-400">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/70">
+          <div>
+            <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
+              Estimasi Nilai Stok
+            </p>
+            <p className="mt-2 text-2xl font-extrabold text-blue-600 dark:text-indigo-400">
+              {isLoading ? '...' : `Rp ${estimatedInventoryValue.toLocaleString('id-ID')}`}
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
+              Valuasi inventaris halaman aktif Sportiva
+            </p>
+          </div>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-600 dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-400">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="2" y="6" width="20" height="12" rx="2" />
+              <circle cx="12" cy="12" r="2" />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const sharedOverlays = (
+    <>
       <ToastNotification
         toasts={toasts}
         onDismiss={dismissToast}
         onRetry={(retryFn) => retryFn()}
       />
+
+      <ProductFormModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          if (!isSubmitting) {
+            setIsModalOpen(false);
+            setEditingProduct(null);
+            setServerFieldErrors({});
+          }
+        }}
+        onSubmit={(payload) => submitProductPayload(payload, editingProduct)}
+        initialProduct={editingProduct}
+        isSubmitting={isSubmitting}
+        serverFieldErrors={serverFieldErrors}
+      />
+
+      {showAuthModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm dark:bg-black/75"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSaveToken}
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+          >
+            <h3 className="text-base font-bold text-slate-900 dark:text-zinc-100">
+              Konfigurasi Bearer Token (JWT)
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+              Endpoint <code className="font-semibold text-slate-900 dark:text-zinc-200">POST</code>,{' '}
+              <code className="font-semibold text-slate-900 dark:text-zinc-200">PATCH</code>, dan{' '}
+              <code className="font-semibold text-slate-900 dark:text-zinc-200">DELETE</code> mewajibkan header{' '}
+              <code className="font-semibold text-indigo-600 dark:text-emerald-400">
+                Authorization: Bearer &lt;token&gt;
+              </code>{' '}
+              dengan role <strong>Admin</strong> atau <strong>Seller</strong>.
+            </p>
+            <textarea
+              rows={3}
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder="Tempelkan JWT token Admin/Seller di sini..."
+              className="mt-4 w-full rounded-xl border border-slate-200 bg-slate-100/80 p-3 font-mono text-xs text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:placeholder-zinc-600 dark:focus:border-emerald-500"
+            />
+            {demoTokens.length > 0 && (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-zinc-950/70">
+                <p className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
+                  Isi Cepat Akun Uji QA (RBAC T01 &amp; T04)
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {demoTokens.map((u) => (
+                    <button
+                      key={u.email}
+                      type="button"
+                      onClick={() => setTokenInput(u.token)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      {u.name} ({u.role})
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setTokenInput('')}
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 cursor-pointer"
+                  >
+                    Kosongkan (Uji 401)
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(false)}
+                className="rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 cursor-pointer"
+              >
+                Simpan Token
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <>
+        {sharedOverlays}
+        {pA02Content}
+      </>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-zinc-950 dark:text-zinc-100">
+      {sharedOverlays}
 
       {/* Left Sidebar (Matching Sportiva Backoffice Wireframe Light & Dark) */}
       <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-slate-200/80 bg-white px-4 py-6 transition-colors md:flex dark:border-zinc-800/80 dark:bg-zinc-950">
@@ -450,10 +734,7 @@ export default function ProductManagementPage() {
             {/* JWT Token Configurator for Role Access Testing */}
             <button
               type="button"
-              onClick={() => {
-                setTokenInput(getAuthToken());
-                setShowAuthModal(true);
-              }}
+              onClick={handleOpenAuthModal}
               className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                 getAuthToken()
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20'
@@ -623,200 +904,10 @@ export default function ProductManagementPage() {
               </div>
             </div>
           ) : (
-            /* =========================================================
-               SCREEN P-A02: KELOLA PRODUK (PRIMARY CRUD MODULE)
-               ========================================================= */
-            <div className="space-y-6">
-              {/* Breadcrumb & Header */}
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
-                  <p className="text-xs text-slate-500 dark:text-zinc-500">
-                    Backoffice &rsaquo;{' '}
-                    <span className="font-semibold text-slate-800 dark:font-medium dark:text-zinc-300">
-                      Katalog Produk
-                    </span>
-                  </p>
-                  <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-zinc-100">
-                    Kelola Produk
-                  </h1>
-                  <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
-                    Kelola informasi produk, SKU, variasi stok, dan ketersediaan di katalog Sportiva.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
-                    <div>
-                      <p className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
-                        Total SKU
-                      </p>
-                      <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">
-                        {isLoading ? '...' : `${totalProducts} Item`}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleOpenCreate}
-                    className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:shadow-lg dark:shadow-emerald-500/20 dark:hover:bg-emerald-400 cursor-pointer"
-                  >
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
-                    </svg>
-                    Tambah Produk
-                  </button>
-                </div>
-              </div>
-
-              {/* Reusable ProductTable Component */}
-              <ProductTable
-                products={products}
-                total={totalProducts}
-                filters={filters}
-                onFilterChange={handleFilterChange}
-                onResetFilters={handleResetFilters}
-                onEdit={handleOpenEdit}
-                onDelete={handleDeleteProduct}
-                onCreateNew={handleOpenCreate}
-                onRetryFetch={fetchProducts}
-                onEnableMock={() => handleToggleMock(true)}
-                isLoading={isLoading}
-                fetchError={fetchError}
-                deletingId={deletingId}
-              />
-
-              {/* Bottom Inventory Metrics matching Wireframe P-A02 */}
-              <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-3">
-                <div className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/70">
-                  <div>
-                    <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
-                      Ketersediaan Stok
-                    </p>
-                    <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-emerald-400">
-                      {isLoading ? '...' : `${stockAvailabilityPct}%`}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
-                      Persentase SKU halaman aktif siap dikirim
-                    </p>
-                  </div>
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-400">
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/70">
-                  <div>
-                    <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
-                      Peringatan Restock
-                    </p>
-                    <p className="mt-2 text-2xl font-extrabold text-rose-600 dark:text-rose-400">
-                      {isLoading ? '...' : `${lowStockCount} SKU`}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
-                      Stok berada di bawah ambang 5 unit
-                    </p>
-                  </div>
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-400">
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z" />
-                    </svg>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/70">
-                  <div>
-                    <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
-                      Estimasi Nilai Stok
-                    </p>
-                    <p className="mt-2 text-2xl font-extrabold text-blue-600 dark:text-indigo-400">
-                      {isLoading
-                        ? '...'
-                        : `Rp ${estimatedInventoryValue.toLocaleString('id-ID')}`}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
-                      Valuasi inventaris halaman aktif Sportiva
-                    </p>
-                  </div>
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-600 dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-400">
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <rect x="2" y="6" width="20" height="12" rx="2" />
-                      <circle cx="12" cy="12" r="2" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            </div>
+            pA02Content
           )}
         </main>
       </div>
-
-      {/* Add / Edit Product Form Modal */}
-      <ProductFormModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          if (!isSubmitting) {
-            setIsModalOpen(false);
-            setEditingProduct(null);
-            setServerFieldErrors({});
-          }
-        }}
-        onSubmit={(payload) => submitProductPayload(payload, editingProduct)}
-        initialProduct={editingProduct}
-        isSubmitting={isSubmitting}
-        serverFieldErrors={serverFieldErrors}
-      />
-
-      {/* Bearer Token Auth Modal */}
-      {showAuthModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm dark:bg-black/75"
-          role="dialog"
-          aria-modal="true"
-        >
-          <form
-            onSubmit={handleSaveToken}
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
-          >
-            <h3 className="text-base font-bold text-slate-900 dark:text-zinc-100">
-              Konfigurasi Bearer Token (JWT)
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-              Endpoint <code className="font-semibold text-slate-900 dark:text-zinc-200">POST</code>,{' '}
-              <code className="font-semibold text-slate-900 dark:text-zinc-200">PATCH</code>, dan{' '}
-              <code className="font-semibold text-slate-900 dark:text-zinc-200">DELETE</code> mewajibkan header{' '}
-              <code className="font-semibold text-indigo-600 dark:text-emerald-400">
-                Authorization: Bearer &lt;token&gt;
-              </code>{' '}
-              dengan role <strong>Admin</strong> atau <strong>Seller</strong>.
-            </p>
-            <textarea
-              rows={3}
-              value={tokenInput}
-              onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="Tempelkan JWT token Admin/Seller di sini..."
-              className="mt-4 w-full rounded-xl border border-slate-200 bg-slate-100/80 p-3 font-mono text-xs text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:placeholder-zinc-600 dark:focus:border-emerald-500"
-            />
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAuthModal(false)}
-                className="rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 cursor-pointer"
-              >
-                Simpan Token
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 }
