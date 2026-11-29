@@ -381,7 +381,7 @@ export default function OrderConfirmationPage({
                               <div className="flex items-start gap-3.5">
                                 {/* Thumbnail */}
                                 <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-white shadow-xs dark:from-zinc-800 dark:to-zinc-950">
-                                  {item.image && item.image.startsWith('http') ? (
+                                  {item.image && (item.image.startsWith('http') || item.image.startsWith('/')) ? (
                                     <img
                                       src={item.image}
                                       alt={item.name}

@@ -356,12 +356,21 @@ export default function OrderStatusPage({
 
               <div className="mt-4 space-y-2.5 border-b border-slate-100 pb-4 text-xs dark:border-zinc-800">
                 {items.map((item, idx) => (
-                  <div key={idx} className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-slate-800 dark:text-zinc-200">{item.name}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                        {item.qty || item.quantity} &times; {formatRupiah(item.price)}
-                      </p>
+                  <div key={idx} className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      {item.image && (item.image.startsWith('http') || item.image.startsWith('/')) && (
+                        <img
+                          src={item.image}
+                          alt={item.name}
+                          className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-zinc-700"
+                        />
+                      )}
+                      <div>
+                        <p className="font-semibold text-slate-800 dark:text-zinc-200">{item.name}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                          {item.qty || item.quantity} &times; {formatRupiah(item.price)}
+                        </p>
+                      </div>
                     </div>
                     <span className="font-bold text-slate-900 dark:text-zinc-100">
                       {formatRupiah(Number(item.price || 0) * Number(item.qty || item.quantity || 1))}

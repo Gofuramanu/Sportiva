@@ -478,10 +478,10 @@ export default function HomeCatalogPage({
               className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
             >
               {/* Product Studio Visual */}
-              <div className={`relative flex h-52 items-center justify-center bg-gradient-to-br ${product.accentFrom} ${product.accentTo} p-6 text-white`}>
+              <div className={`relative flex h-52 items-center justify-center overflow-hidden bg-gradient-to-br ${product.accentFrom} ${product.accentTo} text-white`}>
                 {product.imageBadge && (
                   <span
-                    className={`absolute top-3 left-3 rounded-md px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase shadow-xs ${
+                    className={`absolute top-3 left-3 z-10 rounded-md px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase shadow-xs ${
                       product.imageBadge === 'SISA 1 TOKO'
                         ? 'bg-white text-rose-600 dark:bg-rose-500/20 dark:text-rose-300 dark:border dark:border-rose-500/40'
                         : 'bg-white text-blue-700 dark:bg-zinc-950/80 dark:text-emerald-400'
@@ -495,7 +495,7 @@ export default function HomeCatalogPage({
                   type="button"
                   aria-label="Simpan ke favorit"
                   onClick={(e) => toggleWishlist(e, product.id)}
-                  className="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow-xs transition hover:scale-105 dark:bg-zinc-900/80 dark:text-zinc-300 cursor-pointer"
+                  className="absolute top-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow-xs transition hover:scale-105 dark:bg-zinc-900/80 dark:text-zinc-300 cursor-pointer"
                 >
                   <svg
                     className={`h-4 w-4 ${isWishlisted ? 'fill-rose-500 text-rose-500' : ''}`}
@@ -512,12 +512,22 @@ export default function HomeCatalogPage({
                   </svg>
                 </button>
 
-                <ProductCardIllustration
-                  visualKey={product.visualKey}
-                  className="h-28 w-28 text-white/90 transition duration-300 group-hover:scale-105"
-                />
+                {product.image ? (
+                  <img
+                    src={product.image}
+                    alt={product.name}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="p-6">
+                    <ProductCardIllustration
+                      visualKey={product.visualKey}
+                      className="h-28 w-28 text-white/90 transition duration-300 group-hover:scale-105"
+                    />
+                  </div>
+                )}
 
-                <span className="absolute right-3 bottom-3 rounded-md bg-black/30 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur-xs">
+                <span className="absolute right-3 bottom-3 z-10 rounded-md bg-black/45 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
                   {product.brand}
                 </span>
               </div>
