@@ -448,7 +448,7 @@ export default function OrderStatusPage({
                     >
                       <div className="flex items-center gap-3.5">
                         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-slate-200 dark:from-zinc-800 dark:to-zinc-950 dark:text-emerald-400">
-                          {item.image && item.image.startsWith('http') ? (
+                          {item.image && (item.image.startsWith('http') || item.image.startsWith('/')) ? (
                             <img
                               src={item.image}
                               alt={item.name}

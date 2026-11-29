@@ -23,20 +23,31 @@ export default function ProductDetailPage({
   selectedStore = null,
 }) {
   const activeProduct = product || CUSTOMER_PRODUCTS[0];
+  const galleryViews =
+    Array.isArray(activeProduct.gallery) && activeProduct.gallery.length > 0
+      ? activeProduct.gallery
+      : GALLERY_VIEWS;
   const [selectedSize, setSelectedSize] = useState(activeProduct.sizes?.[0] || '42');
   const [selectedColor, setSelectedColor] = useState(activeProduct.colors?.[0] || 'Hitam / Putih');
   const [qty, setQty] = useState(1);
-  const [activeView, setActiveView] = useState('side');
+  const [activeView, setActiveView] = useState(galleryViews[0]?.id || 'side');
   const [showSizeGuide, setShowSizeGuide] = useState(false);
   const [addedToast, setAddedToast] = useState(null);
 
   useEffect(() => {
+    const firstGalleryId =
+      Array.isArray(activeProduct.gallery) && activeProduct.gallery.length > 0
+        ? activeProduct.gallery[0].id
+        : 'side';
     setSelectedSize(activeProduct.sizes?.[Math.min(2, (activeProduct.sizes?.length || 1) - 1)] || activeProduct.sizes?.[0] || 'All Size');
     setSelectedColor(activeProduct.colors?.[0] || 'Standar');
     setQty(1);
-    setActiveView('side');
+    setActiveView(firstGalleryId);
     setAddedToast(null);
   }, [activeProduct.id]);
+
+  const activeGalleryItem = galleryViews.find((v) => v.id === activeView) || galleryViews[0];
+  const activeImage = activeGalleryItem?.image || activeProduct.image || '';
 
   const discountPct =
     activeProduct.originalPrice && activeProduct.originalPrice > activeProduct.price
@@ -92,10 +103,18 @@ export default function ProductDetailPage({
         <div className="space-y-4 lg:col-span-7">
           {/* Main Hero Visual */}
           <div
-            className={`relative flex min-h-[360px] flex-col items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br ${activeProduct.accentFrom} ${activeProduct.accentTo} p-8 text-white shadow-sm sm:min-h-[440px]`}
+            className={`relative flex min-h-[360px] flex-col items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br ${activeProduct.accentFrom} ${activeProduct.accentTo} text-white shadow-sm sm:min-h-[440px]`}
           >
+            {activeImage ? (
+              <img
+                src={activeImage}
+                alt={`${activeProduct.name} - ${activeGalleryItem?.label || ''}`}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+            ) : null}
+
             {/* Top-left Authenticity Badges */}
-            <div className="absolute top-5 left-5 flex flex-col items-start gap-2">
+            <div className="absolute top-5 left-5 z-10 flex flex-col items-start gap-2">
               <span className="rounded-full bg-slate-950/90 px-3 py-1 text-[10px] font-bold tracking-wider text-white uppercase">
                 ORIGINAL 100%
               </span>
@@ -107,32 +126,45 @@ export default function ProductDetailPage({
               </span>
             </div>
 
-            {/* Center Product Showcase */}
-            <div className="flex flex-col items-center text-center">
-              <div className="flex h-44 w-44 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20 backdrop-blur-xs sm:h-52 sm:w-52">
-                <svg className="h-28 w-28 text-white" viewBox="0 0 120 90" fill="none">
-                  <path
-                    d="M16 64C16 56 24 48 36 45L54 24C58 20 64 21 66 26L74 42C82 46 98 48 104 56C107 60 106 67 100 70H22C18 70 16 67 16 64Z"
-                    fill="currentColor"
-                    fillOpacity="0.2"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinejoin="round"
-                  />
-                  <path d="M18 63H104" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                  <path d="M52 34L64 38M48 41L60 45" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                </svg>
+            {/* Center Product Showcase (fallback if no image) */}
+            {!activeImage ? (
+              <div className="flex flex-col items-center p-8 text-center">
+                <div className="flex h-44 w-44 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20 backdrop-blur-xs sm:h-52 sm:w-52">
+                  <svg className="h-28 w-28 text-white" viewBox="0 0 120 90" fill="none">
+                    <path
+                      d="M16 64C16 56 24 48 36 45L54 24C58 20 64 21 66 26L74 42C82 46 98 48 104 56C107 60 106 67 100 70H22C18 70 16 67 16 64Z"
+                      fill="currentColor"
+                      fillOpacity="0.2"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinejoin="round"
+                    />
+                    <path d="M18 63H104" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                    <path d="M52 34L64 38M48 41L60 45" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                  </svg>
+                </div>
+                <p className="mt-5 text-xs font-semibold tracking-widest text-white/70 uppercase">
+                  {activeProduct.brand} · {activeProduct.sku}
+                </p>
+                <p className="mt-1 text-sm font-medium text-white/90">
+                  {activeGalleryItem?.subtitle} — {selectedColor}
+                </p>
               </div>
-              <p className="mt-5 text-xs font-semibold tracking-widest text-white/70 uppercase">
-                {activeProduct.brand} · {activeProduct.sku}
-              </p>
-              <p className="mt-1 text-sm font-medium text-white/90">
-                {GALLERY_VIEWS.find((v) => v.id === activeView)?.subtitle} — {selectedColor}
-              </p>
-            </div>
+            ) : (
+              <div className="absolute right-5 bottom-5 left-5 z-10 flex items-end justify-between gap-3">
+                <div className="rounded-xl bg-black/55 px-3.5 py-2 backdrop-blur-xs">
+                  <p className="text-[10px] font-semibold tracking-widest text-white/80 uppercase">
+                    {activeProduct.brand} · {activeProduct.sku}
+                  </p>
+                  <p className="text-xs font-medium text-white">
+                    {activeGalleryItem?.subtitle} — {selectedColor}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Bottom-right Zoom Indicator */}
-            <span className="absolute right-5 bottom-5 flex h-10 w-10 items-center justify-center rounded-xl bg-white text-slate-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100">
+            <span className="absolute right-5 bottom-5 z-10 flex h-10 w-10 items-center justify-center rounded-xl bg-white/95 text-slate-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100">
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="7" />
                 <path strokeLinecap="round" d="M21 21l-4.35-4.35M11 8v6M8 11h6" />
@@ -140,26 +172,34 @@ export default function ProductDetailPage({
             </span>
           </div>
 
-          {/* 4 Thumbnail Selectors */}
-          <div className="grid grid-cols-4 gap-3">
-            {GALLERY_VIEWS.map((view) => {
+          {/* Thumbnail Selectors */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {galleryViews.map((view) => {
               const isSelected = activeView === view.id;
               return (
                 <button
                   key={view.id}
                   type="button"
                   onClick={() => setActiveView(view.id)}
-                  className={`flex flex-col items-center justify-center rounded-2xl border p-3 text-center transition cursor-pointer ${
+                  className={`flex flex-col items-center justify-center overflow-hidden rounded-2xl border p-2 text-center transition cursor-pointer ${
                     isSelected
-                      ? 'border-slate-950 bg-white shadow-xs dark:border-emerald-500 dark:bg-zinc-900'
+                      ? 'border-slate-950 bg-white shadow-xs ring-2 ring-slate-950/10 dark:border-emerald-500 dark:bg-zinc-900 dark:ring-emerald-500/20'
                       : 'border-slate-200 bg-white/70 hover:border-slate-300 dark:border-zinc-800 dark:bg-zinc-900/60 dark:hover:border-zinc-700'
                   }`}
                 >
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      isSelected ? 'bg-slate-950 dark:bg-emerald-400' : 'bg-slate-300 dark:bg-zinc-700'
-                    }`}
-                  />
+                  {view.image ? (
+                    <img
+                      src={view.image}
+                      alt={view.label}
+                      className="h-14 w-full rounded-xl object-cover"
+                    />
+                  ) : (
+                    <span
+                      className={`mt-1 h-2 w-2 rounded-full ${
+                        isSelected ? 'bg-slate-950 dark:bg-emerald-400' : 'bg-slate-300 dark:bg-zinc-700'
+                      }`}
+                    />
+                  )}
                   <span className="mt-2 text-[11px] font-semibold text-slate-800 dark:text-zinc-200">
                     {view.label}
                   </span>

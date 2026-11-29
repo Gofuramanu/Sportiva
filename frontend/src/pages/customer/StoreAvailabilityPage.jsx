@@ -62,14 +62,22 @@ export default function StoreAvailabilityPage({
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-4">
           <div
-            className={`relative flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${activeProduct.accentFrom} ${activeProduct.accentTo} text-white`}
+            className={`relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br ${activeProduct.accentFrom} ${activeProduct.accentTo} text-white`}
           >
+            {activeProduct.image ? (
+              <img
+                src={activeProduct.image}
+                alt={activeProduct.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <svg className="h-8 w-8 text-white/90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              </svg>
+            )}
             <span className="absolute top-1 left-1 rounded bg-slate-950/90 px-1 py-0.5 text-[8px] font-bold uppercase">
               ORIGINAL
             </span>
-            <svg className="h-8 w-8 text-white/90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-            </svg>
           </div>
 
           <div>

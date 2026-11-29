@@ -67,6 +67,7 @@ function buildCartItem(product, { size, color, qty = 1, store } = {}) {
     storeName,
     branch: storeName,
     stock: product.stock ?? 10,
+    image: product.image || product.image_url || '',
     imageBadge: product.imageBadge,
     visualKey: product.visualKey,
     accentFrom: product.accentFrom,
@@ -79,7 +80,13 @@ function getInitialCart() {
     const raw = window.localStorage.getItem(CART_STORAGE_KEY);
     if (raw !== null) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.map((item) => {
+          if (item?.image) return item;
+          const matched = CUSTOMER_PRODUCTS.find((p) => p.id === item?.id || p.sku === item?.sku);
+          return matched?.image ? { ...item, image: matched.image } : item;
+        });
+      }
     }
   } catch {
     // Ignore storage read errors
