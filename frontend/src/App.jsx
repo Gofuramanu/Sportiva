@@ -37,7 +37,7 @@ function getInitialPage() {
   if (params.has('q') || params.has('category') || params.has('status') || params.has('sort')) {
     return 'P-A02';
   }
-  return 'P-A01';
+  return 'SHOP';
 }
 
 export default function App() {
@@ -66,7 +66,11 @@ export default function App() {
 
   useEffect(() => {
     const onHashChange = () => {
-      if (isShopHash(window.location.hash)) {
+      if (
+        !window.location.hash ||
+        window.location.hash === '#/' ||
+        isShopHash(window.location.hash)
+      ) {
         setActivePage('SHOP');
         return;
       }
