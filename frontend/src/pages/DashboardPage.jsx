@@ -205,6 +205,7 @@ export default function DashboardPage({
             <option value="Menunggu">Status: Menunggu</option>
             <option value="Diproses">Status: Diproses</option>
             <option value="Dikirim">Status: Dikirim</option>
+            <option value="Siap Diambil">Status: Siap Diambil</option>
             <option value="Selesai">Status: Selesai</option>
           </select>
         </div>

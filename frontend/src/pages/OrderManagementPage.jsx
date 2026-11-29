@@ -32,6 +32,7 @@ export default function OrderManagementPage({
   const [editPaymentStatus, setEditPaymentStatus] = useState('');
   const [editTrackingNumber, setEditTrackingNumber] = useState('');
   const [editCourier, setEditCourier] = useState('');
+  const [modalError, setModalError] = useState('');
   const [protocolChecks, setProtocolChecks] = useState({
     barcode: true,
     waybill: true,
@@ -62,6 +63,20 @@ export default function OrderManagementPage({
     setEditPaymentStatus(order.paymentStatus);
     setEditTrackingNumber(order.trackingNumber || '');
     setEditCourier(order.courier || 'JNE Express REG');
+    setModalError('');
+  };
+
+  const isPickupOrder = (order) =>
+    order?.fulfillment === 'pickup' || (order?.courier || '').toLowerCase().includes('pickup');
+
+  const getAllowedOrderStatuses = (order) => {
+    if (!order) return [];
+    const current = order.orderStatus;
+    let next = ORDER_STATUS_CONFIG[current]?.nextStatuses || [];
+    if (current === 'Diproses') {
+      next = isPickupOrder(order) ? ['Siap Diambil', 'Dibatalkan'] : ['Dikirim', 'Dibatalkan'];
+    }
+    return [current, ...next];
   };
 
   // KPI Dinamis (Sesuai Wireframe P-A04)
@@ -107,6 +122,25 @@ export default function OrderManagementPage({
     e.preventDefault();
     if (!selectedOrder) return;
 
+    const allowedStatuses = getAllowedOrderStatuses(selectedOrder);
+    if (!allowedStatuses.includes(editOrderStatus)) {
+      setModalError(
+        `Transisi status tidak valid (UC-12 E1): pesanan berstatus "${selectedOrder.orderStatus}" tidak dapat langsung diubah ke "${editOrderStatus}".`
+      );
+      return;
+    }
+
+    if (
+      editPaymentStatus !== 'Lunas' &&
+      ['Diproses', 'Dikirim', 'Siap Diambil', 'Selesai'].includes(editOrderStatus)
+    ) {
+      setModalError(
+        `Pembayaran belum lunas (NFR-03): status pembayaran "${editPaymentStatus}" tidak diizinkan masuk ke tahap "${editOrderStatus}".`
+      );
+      return;
+    }
+
+    const pickup = isPickupOrder(selectedOrder);
     setOrders((prev) =>
       prev.map((o) =>
         o.id === selectedOrder.id
@@ -114,7 +148,7 @@ export default function OrderManagementPage({
               ...o,
               orderStatus: editOrderStatus,
               paymentStatus: editPaymentStatus,
-              trackingNumber: editTrackingNumber.trim(),
+              trackingNumber: pickup ? '' : editTrackingNumber.trim(),
               courier: editCourier,
             }
           : o
@@ -125,6 +159,7 @@ export default function OrderManagementPage({
       'Pesanan Diperbarui',
       `${selectedOrder.id} (${selectedOrder.customerName}) diperbarui ke status "${editOrderStatus}".`
     );
+    setModalError('');
     setSelectedOrder(null);
   };
 
@@ -641,7 +676,10 @@ export default function OrderManagementPage({
                 </label>
                 <select
                   value={editPaymentStatus}
-                  onChange={(e) => setEditPaymentStatus(e.target.value)}
+                  onChange={(e) => {
+                    setEditPaymentStatus(e.target.value);
+                    setModalError('');
+                  }}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-100/80 px-3 py-2 text-sm text-slate-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                   {Object.keys(PAYMENT_STATUS_CONFIG).map((st) => (
@@ -658,22 +696,44 @@ export default function OrderManagementPage({
                 </label>
                 <select
                   value={editOrderStatus}
-                  onChange={(e) => setEditOrderStatus(e.target.value)}
+                  onChange={(e) => {
+                    setEditOrderStatus(e.target.value);
+                    setModalError('');
+                  }}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-100/80 px-3 py-2 text-sm text-slate-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
                 >
-                  {Object.keys(ORDER_STATUS_CONFIG).map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
+                  {Object.keys(ORDER_STATUS_CONFIG).map((st) => {
+                    const isAllowed = getAllowedOrderStatuses(selectedOrder).includes(st);
+                    return (
+                      <option key={st} value={st} disabled={!isAllowed}>
+                        {st}
+                        {!isAllowed ? ' (Transisi tidak valid)' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>
 
+            {editPaymentStatus !== 'Lunas' && (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                Pembayaran belum lunas &mdash; pesanan hanya dapat diproses setelah status pembayaran diubah menjadi <strong>Lunas</strong> (NFR-03).
+              </div>
+            )}
+
+            {modalError && (
+              <div
+                role="alert"
+                className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+              >
+                {modalError}
+              </div>
+            )}
+
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
+              <div className={isPickupOrder(selectedOrder) ? 'sm:col-span-2' : ''}>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                  Kurir Pengiriman
+                  {isPickupOrder(selectedOrder) ? 'Metode Pengambilan (Pickup)' : 'Kurir Pengiriman'}
                 </label>
                 <input
                   type="text"
@@ -683,18 +743,24 @@ export default function OrderManagementPage({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                  Nomor Resi (Waybill)
-                </label>
-                <input
-                  type="text"
-                  value={editTrackingNumber}
-                  onChange={(e) => setEditTrackingNumber(e.target.value)}
-                  placeholder="Contoh: JNE-YGY-9918273"
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-100/80 px-3 py-2 font-mono text-sm text-slate-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-                />
-              </div>
+              {isPickupOrder(selectedOrder) ? (
+                <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+                  Pesanan <strong>Ambil di Toko (Pickup)</strong> tidak memerlukan nomor resi ekspedisi. Ubah status menjadi <strong>Siap Diambil</strong> jika barang sudah disiapkan di gerai.
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    Nomor Resi (Waybill)
+                  </label>
+                  <input
+                    type="text"
+                    value={editTrackingNumber}
+                    onChange={(e) => setEditTrackingNumber(e.target.value)}
+                    placeholder="Contoh: JNE-YGY-9918273"
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-100/80 px-3 py-2 font-mono text-sm text-slate-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="mt-6 flex justify-end gap-2.5 border-t border-slate-200 pt-4 dark:border-zinc-800">
@@ -709,7 +775,7 @@ export default function OrderManagementPage({
                 type="submit"
                 className="rounded-xl bg-slate-950 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 cursor-pointer"
               >
-                Simpan &amp; Update Resi
+                {isPickupOrder(selectedOrder) ? 'Simpan Perubahan' : 'Simpan & Update Resi'}
               </button>
             </div>
           </form>

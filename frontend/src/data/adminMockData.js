@@ -12,13 +12,19 @@ export const ORDER_STATUS_CONFIG = {
     label: 'Diproses',
     badgeClass:
       'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300',
-    nextStatuses: ['Dikirim', 'Dibatalkan'],
+    nextStatuses: ['Dikirim', 'Siap Diambil', 'Dibatalkan'],
   },
   Dikirim: {
     label: 'Dikirim',
     badgeClass:
       'border-blue-200 bg-blue-50 text-blue-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
     nextStatuses: ['Selesai'],
+  },
+  'Siap Diambil': {
+    label: 'Siap Diambil',
+    badgeClass:
+      'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    nextStatuses: ['Selesai', 'Dibatalkan'],
   },
   Selesai: {
     label: 'Selesai',
@@ -66,6 +72,7 @@ export const INITIAL_ORDERS = [
     total: 1250000,
     paymentStatus: 'Lunas',
     orderStatus: 'Dikirim',
+    fulfillment: 'delivery',
     courier: 'JNE Express REG',
     trackingNumber: 'JNE-YGY-8829104',
     items: [
@@ -82,7 +89,8 @@ export const INITIAL_ORDERS = [
     address: 'Jl. Magelang KM 7, Mlati, Sleman, DIY',
     total: 850000,
     paymentStatus: 'Menunggu',
-    orderStatus: 'Diproses',
+    orderStatus: 'Menunggu',
+    fulfillment: 'delivery',
     courier: 'SiCepat Kilat',
     trackingNumber: '',
     items: [
@@ -100,6 +108,7 @@ export const INITIAL_ORDERS = [
     total: 2100000,
     paymentStatus: 'Lunas',
     orderStatus: 'Selesai',
+    fulfillment: 'delivery',
     courier: 'J&T Cargo',
     trackingNumber: 'JNT-DIY-5521983',
     items: [
@@ -117,6 +126,7 @@ export const INITIAL_ORDERS = [
     total: 640000,
     paymentStatus: 'Lunas',
     orderStatus: 'Diproses',
+    fulfillment: 'delivery',
     courier: 'Anteraja NextDay',
     trackingNumber: '',
     items: [
@@ -133,6 +143,7 @@ export const INITIAL_ORDERS = [
     total: 450000,
     paymentStatus: 'Lunas',
     orderStatus: 'Menunggu',
+    fulfillment: 'delivery',
     courier: 'Paxels SameDay',
     trackingNumber: '',
     items: [
@@ -148,9 +159,10 @@ export const INITIAL_ORDERS = [
     address: 'Jl. Malioboro No. 72, Gedongtengen, Yogyakarta',
     total: 950000,
     paymentStatus: 'Lunas',
-    orderStatus: 'Selesai',
+    orderStatus: 'Siap Diambil',
+    fulfillment: 'pickup',
     courier: 'Pickup Gerai Malioboro',
-    trackingNumber: 'PICKUP-YGY-006',
+    trackingNumber: '',
     items: [
       { sku: 'RK-004', name: 'Raket Badminton Carbon Pro', qty: 1, price: 750000 },
       { sku: 'BS-002', name: 'Bola Sepak Pro Match', qty: 1, price: 200000 },

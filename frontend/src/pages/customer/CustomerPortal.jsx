@@ -15,8 +15,21 @@ import ShippingOptionsPage, { DEFAULT_SHIPPING_OPTIONS } from './ShippingOptions
 import OrderConfirmationPage from './OrderConfirmationPage';
 import PaymentPage from './PaymentPage';
 import OrderStatusPage from './OrderStatusPage';
+import CustomerLoginPage, { CUSTOMER_SESSION_KEY } from './CustomerLoginPage';
 
 const CART_STORAGE_KEY = 'sportiva_customer_cart_v1';
+const PROTECTED_CHECKOUT_SCREENS = new Set(['checkout', 'shipping', 'confirm', 'payment']);
+
+function getInitialCustomerSession() {
+  try {
+    const raw = window.localStorage.getItem(CUSTOMER_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.email ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 const DEFAULT_SHIPPING_INFO = {
   recipientName: 'Budi Santoso',
@@ -105,6 +118,7 @@ function parseShopRoute(hash) {
   }
 
   const staticRoutes = {
+    '#/shop/login': 'login',
     '#/shop/cart': 'cart',
     '#/shop/checkout': 'checkout',
     '#/shop/shipping': 'shipping',
@@ -158,13 +172,30 @@ function buildFallbackOrder(cartItems, shippingInfo, selectedShipping, selectedP
 }
 
 export default function CustomerPortal({ onSwitchToAdmin }) {
-  const [route, setRoute] = useState(() => parseShopRoute(window.location.hash));
+  const [customerUser, setCustomerUser] = useState(getInitialCustomerSession);
+  const [pendingCheckoutHash, setPendingCheckoutHash] = useState('');
+  const [route, setRoute] = useState(() => {
+    const parsed = parseShopRoute(window.location.hash);
+    if (!getInitialCustomerSession() && PROTECTED_CHECKOUT_SCREENS.has(parsed.screen)) {
+      return { screen: 'login', productId: null };
+    }
+    return parsed;
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [cartItems, setCartItems] = useState(getInitialCart);
   const [selectedVariant, setSelectedVariant] = useState({ size: null, color: null });
   const [selectedStore, setSelectedStore] = useState(STORE_BRANCHES[0]);
-  const [shippingInfo, setShippingInfo] = useState(DEFAULT_SHIPPING_INFO);
+  const [shippingInfo, setShippingInfo] = useState(() => {
+    const session = getInitialCustomerSession();
+    return session
+      ? {
+          ...DEFAULT_SHIPPING_INFO,
+          recipientName: session.name || DEFAULT_SHIPPING_INFO.recipientName,
+          phone: session.phone || DEFAULT_SHIPPING_INFO.phone,
+        }
+      : DEFAULT_SHIPPING_INFO;
+  });
   const [selectedShipping, setSelectedShipping] = useState(DEFAULT_SHIPPING_OPTIONS[0]);
   const [checkoutPromo, setCheckoutPromo] = useState({ promoCode: '', discount: 0 });
   const [activeOrder, setActiveOrder] = useState(null);
@@ -185,12 +216,21 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
   useEffect(() => {
     const handleHashChange = () => {
       if (window.location.hash === '#/shop' || window.location.hash.startsWith('#/shop/')) {
-        setRoute(parseShopRoute(window.location.hash));
+        const parsed = parseShopRoute(window.location.hash);
+        if (!customerUser && PROTECTED_CHECKOUT_SCREENS.has(parsed.screen)) {
+          setPendingCheckoutHash(window.location.hash);
+          setRoute({ screen: 'login', productId: null });
+          if (window.location.hash !== '#/shop/login') {
+            window.location.hash = '#/shop/login';
+          }
+          return;
+        }
+        setRoute(parsed);
       }
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
+  }, [customerUser]);
 
   // Auto-dismiss toast
   useEffect(() => {
@@ -201,11 +241,31 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
 
   const navigateShop = (hash) => {
     const nextRoute = parseShopRoute(hash);
+    if (!customerUser && PROTECTED_CHECKOUT_SCREENS.has(nextRoute.screen)) {
+      setPendingCheckoutHash(hash);
+      setRoute({ screen: 'login', productId: null });
+      if (window.location.hash !== '#/shop/login') {
+        window.location.hash = '#/shop/login';
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setRoute(nextRoute);
     if (window.location.hash !== hash) {
       window.location.hash = hash;
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLogoutCustomer = () => {
+    try {
+      window.localStorage.removeItem(CUSTOMER_SESSION_KEY);
+    } catch {
+      // Ignore storage error
+    }
+    setCustomerUser(null);
+    setPendingCheckoutHash('');
+    navigateShop('#/shop');
   };
 
   const activeProduct = useMemo(() => {
@@ -359,7 +419,7 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
       case 'status':
         return [home, { label: 'Status Pesanan' }];
       default:
-        return [];
+        return route.screen === 'login' ? [home, { label: 'Masuk / Daftar' }] : [];
     }
   }, [route.screen, activeProduct]);
 
@@ -374,6 +434,9 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
         }
       }}
       cartCount={cartCount}
+      customerUser={customerUser}
+      onOpenLogin={() => navigateShop('#/shop/login')}
+      onLogoutCustomer={handleLogoutCustomer}
       onNavigateHome={handleNavigateHome}
       onOpenCart={() => navigateShop('#/shop/cart')}
       onOpenOrders={() => navigateShop('#/shop/status')}
@@ -400,6 +463,32 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
             Lihat Keranjang
           </button>
         </div>
+      )}
+
+      {/* P-C00: Login / Register Pelanggan */}
+      {route.screen === 'login' && (
+        <CustomerLoginPage
+          redirectHint={pendingCheckoutHash}
+          onSuccess={(session) => {
+            setCustomerUser(session);
+            setShippingInfo((prev) => ({
+              ...prev,
+              recipientName: session.name || prev.recipientName,
+              phone: session.phone || prev.phone,
+            }));
+            const targetHash = pendingCheckoutHash || '#/shop';
+            setPendingCheckoutHash('');
+            setRoute(parseShopRoute(targetHash));
+            if (window.location.hash !== targetHash) {
+              window.location.hash = targetHash;
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onCancel={() => {
+            setPendingCheckoutHash('');
+            navigateShop('#/shop');
+          }}
+        />
       )}
 
       {/* P-C01: Beranda & Katalog Produk (+ Katalog Tanpa Hasil) */}
@@ -488,6 +577,9 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
           onSelectShippingPage={() => navigateShop('#/shop/shipping')}
           onProceedConfirmation={() => navigateShop('#/shop/confirm')}
           onBackToCart={() => navigateShop('#/shop/cart')}
+          onChooseOtherStore={(item) =>
+            navigateShop(`#/shop/availability/${encodeURIComponent(item?.id || activeProduct.id)}`)
+          }
         />
       )}
 
@@ -495,6 +587,7 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
       {route.screen === 'shipping' && (
         <ShippingOptionsPage
           selectedShipping={selectedShipping}
+          shippingCity={shippingInfo.city}
           onSelectShipping={(opt) => {
             if (opt) setSelectedShipping(opt);
           }}

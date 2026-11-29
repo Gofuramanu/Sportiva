@@ -1,6 +1,11 @@
 # ⚡ Sportiva — Platform E-Commerce Perlengkapan Olahraga Yogyakarta
 
-Repositori pengembangan aplikasi web **Sportiva** (*Backoffice Operational Console & Catalog Platform*), dibangun menggunakan pendekatan *Software Development Life Cycle* (SDLC) bertahap pada mata kuliah **Praktikum Aplikasi Web (INF60285)** — Program Studi Teknologi Informasi, Fakultas Teknik, Universitas Negeri Yogyakarta.
+Repositori pengembangan aplikasi web **Sportiva** (*Backoffice Operational Console & Customer Storefront*), dibangun menggunakan pendekatan *Software Development Life Cycle* (SDLC) bertahap pada mata kuliah **Praktikum Aplikasi Web (INF60285)** — Program Studi Teknologi Informasi S1, Rombel K, Fakultas Teknik, Universitas Negeri Yogyakarta.
+
+**Tim Penyusun (Kelompok 06):**
+- Muhammad Ghafur Amanu Putra Wardana (`NIM: 24051130103`)
+- Franciscus Xaverius Krisna Aji Sigit
+- Nadinda Shakila
 
 ---
 
@@ -104,8 +109,8 @@ Bagian ini diperbarui setiap minggu mengikuti tahapan modul praktikum untuk memu
 - [x] Kalkulasi dinamis indikator kondisi stok (*Tersedia*, *Menipis*, *Habis*), ekspor laporan `.csv` lokal, pemilih cabang gudang Yogyakarta (`YGY-01` s.d. `YGY-03`), dan modal simulasi mutasi stok.
 - [ ] Integrasi *Service Adapter* `P-A03` ke *endpoint* backend resmi setelah spesifikasi Pertemuan 11 diturunkan.
 
-### 📋 Rencana Pertemuan Selanjutnya (Backlog Terjadwal)
-- [ ] Pembangunan antarmuka terisolasi & mesin status konfiguratif untuk **P-A04 (Manajemen Pesanan)**.
-- [ ] Agregasi metrik lintas modul secara menyeluruh pada **P-A01 (Dashboard Admin)** dan halaman autentikasi **P-A00 (Login Admin)**.
-- [ ] Pengujian integrasi *end-to-end* lintas entitas (*Produk — Stok — Pesanan*) & *deployment*.
+### ✅ Sinkronisasi Dokumen SDLC (`P03–P10` & `Prototype/`)
+- [x] **P-A04 & P-A01 (Manajemen Pesanan & Dashboard)**: Penambahan status `Siap Diambil` untuk pesanan *pickup*, validasi transisi status legal (`UC-12 E1`), pemblokiran pemrosesan pesanan yang belum `Lunas` (`NFR-03`), serta penyembunyian nomor resi pada pesanan *pickup*.
+- [x] **P-C05 & P-C06 (Checkout & Pengiriman)**: Validasi stok keranjang (`quantity > stock` / `stock === 0`) dengan blokir CTA dan aksi pemulihan (*Kembali ke Keranjang* / *Pilih Toko Lain*), layar galat khusus **P-C05 Checkout Gagal**, pembatasan pengiriman kurir khusus wilayah **Kota Yogyakarta** dengan *auto-fallback* ke *Ambil di Toko (Pickup)*, serta validasi metode pengiriman wajib (`US-09 AC2`).
+- [x] **P-C00 (Autentikasi Pelanggan)**: Penambahan halaman `CustomerLoginPage.jsx` (`#/shop/login`, tab *Masuk* / *Daftar*, sesi `localStorage` `sportiva_customer_session`), tombol profil/login pada header pelanggan, proteksi alur *checkout* agar wajib login, serta *prefill* nama dan telepon penerima.
 

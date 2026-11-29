@@ -6,6 +6,7 @@ import DashboardPage from './pages/DashboardPage';
 import ProductManagementPage from './pages/ProductManagementPage';
 import StockManagementPage from './pages/StockManagementPage';
 import OrderManagementPage from './pages/OrderManagementPage';
+import CustomerPortal from './pages/customer/CustomerPortal';
 import { INITIAL_ORDERS } from './data/adminMockData';
 import { setAuthToken } from './services/api';
 
@@ -21,7 +22,13 @@ const REVERSE_HASH_MAP = Object.fromEntries(
   Object.entries(PAGE_HASH_MAP).map(([hash, id]) => [id, hash])
 );
 
+function isShopHash(hash) {
+  return hash === '#/shop' || hash.startsWith('#/shop/');
+}
+
 function getInitialPage() {
+  if (isShopHash(window.location.hash)) return 'SHOP';
+
   const hashPage = PAGE_HASH_MAP[window.location.hash];
   if (hashPage) return hashPage;
 
@@ -45,6 +52,12 @@ export default function App() {
 
   const navigateTo = (pageId) => {
     setActivePage(pageId);
+    if (pageId === 'SHOP') {
+      if (!isShopHash(window.location.hash)) {
+        window.location.hash = '#/shop';
+      }
+      return;
+    }
     const nextHash = REVERSE_HASH_MAP[pageId] || '#/dashboard';
     if (window.location.hash !== nextHash) {
       window.location.hash = nextHash;
@@ -53,12 +66,20 @@ export default function App() {
 
   useEffect(() => {
     const onHashChange = () => {
+      if (isShopHash(window.location.hash)) {
+        setActivePage('SHOP');
+        return;
+      }
       const mapped = PAGE_HASH_MAP[window.location.hash];
       if (mapped) setActivePage(mapped);
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  if (activePage === 'SHOP') {
+    return <CustomerPortal onSwitchToAdmin={() => navigateTo('P-A01')} />;
+  }
 
   if (activePage === 'P-A00') {
     return (
@@ -75,6 +96,7 @@ export default function App() {
     <BackofficeLayout
       activePage={activePage}
       onNavigate={navigateTo}
+      onSwitchToShop={() => navigateTo('SHOP')}
       currentUser={currentUser}
       onLogout={() => {
         setAuthToken('');

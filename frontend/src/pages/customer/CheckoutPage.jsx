@@ -77,6 +77,8 @@ export default function CheckoutPage({
   onSelectShippingPage,
   onProceedConfirmation,
   onBackToCart,
+  onChooseOtherStore,
+  checkoutError = null,
 }) {
   const [localInfo, setLocalInfo] = useState({
     recipientName: '',
@@ -89,6 +91,7 @@ export default function CheckoutPage({
   });
   const [touched, setTouched] = useState({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [simulatedError, setSimulatedError] = useState(false);
 
   const formValues = {
     recipientName: shippingInfo?.recipientName ?? localInfo.recipientName,
@@ -147,9 +150,17 @@ export default function CheckoutPage({
   }, [activeItems]);
 
   const lowStockItems = useMemo(
-    () => activeItems.filter((item) => item.stock <= 3),
+    () => activeItems.filter((item) => item.stock > 0 && item.stock <= 3 && item.quantity <= item.stock),
     [activeItems]
   );
+
+  const overStockItems = useMemo(
+    () => activeItems.filter((item) => item.stock <= 0 || item.quantity > item.stock),
+    [activeItems]
+  );
+
+  const hasStockConflict = overStockItems.length > 0;
+  const isOutsideDeliveryCity = formValues.city !== 'Kota Yogyakarta';
 
   const totalQty = useMemo(
     () => activeItems.reduce((sum, item) => sum + item.quantity, 0),
@@ -168,9 +179,60 @@ export default function CheckoutPage({
 
   const handleContinue = (targetCallback) => {
     setSubmitAttempted(true);
-    if (!isFormValid) return;
+    if (hasStockConflict || !isFormValid) return;
     targetCallback?.();
   };
+
+  if (checkoutError || simulatedError) {
+    return (
+      <div className="mx-auto w-full max-w-2xl px-4 py-12 sm:px-6">
+        <div
+          role="alert"
+          className="rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm dark:border-red-900/50 dark:bg-zinc-900"
+        >
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400">
+            <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+              />
+            </svg>
+          </div>
+          <span className="mt-4 inline-block rounded-full bg-red-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-red-700 dark:bg-red-950/50 dark:text-red-300">
+            P-C05 &bull; CHECKOUT GAGAL
+          </span>
+          <h1 className="mt-3 text-xl font-bold text-slate-950 dark:text-zinc-50">
+            Terjadi kesalahan teknis memproses pesanan
+          </h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">
+            {typeof checkoutError === 'string' && checkoutError
+              ? checkoutError
+              : 'Koneksi ke layanan alokasi stok cabang Yogyakarta terganggu sementara. Silakan coba lagi atau kembali ke keranjang.'}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSimulatedError(false)}
+              className="rounded-xl bg-slate-950 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 cursor-pointer"
+            >
+              Coba Lagi
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSimulatedError(false);
+                onBackToCart?.();
+              }}
+              className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            >
+              Kembali ke Keranjang
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const inputBaseClass = (field) =>
     `mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm transition focus:outline-none ${
@@ -211,7 +273,7 @@ export default function CheckoutPage({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600 dark:text-zinc-400">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-600 dark:text-zinc-400">
           <span className="inline-flex items-center gap-1.5">
             <svg className="h-4 w-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -224,6 +286,13 @@ export default function CheckoutPage({
             </svg>
             Garansi Gerai Fisik
           </span>
+          <button
+            type="button"
+            onClick={() => setSimulatedError(true)}
+            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300 cursor-pointer"
+          >
+            Simulasi Checkout Gagal
+          </button>
         </div>
       </div>
 
@@ -232,26 +301,67 @@ export default function CheckoutPage({
         {/* Left Column */}
         <div className="space-y-5 lg:col-span-8">
           {/* Stock Status Banners */}
-          <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 text-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-400">
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">Stok Terkonfirmasi</h2>
-                <span className="rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:bg-emerald-500/15 dark:text-emerald-400">
-                  SIAP AMBIL
-                </span>
+          {hasStockConflict ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-red-300 bg-red-50 p-4 shadow-2xs dark:border-red-800/70 dark:bg-red-950/40"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-600 text-white">
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M6.938 19h10.124c1.54 0 2.502-1.667 1.732-3L13.862 5c-.77-1.333-2.694-1.333-3.464 0L5.206 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-red-800 dark:text-red-300">
+                      Stok Toko Tidak Mencukupi (UC-07 E2)
+                    </h2>
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-300/90">
+                      {overStockItems.map((item) => `Jumlah "${item.name}" melebihi stok toko (tersisa ${item.stock}).`).join(' ')}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onBackToCart?.()}
+                    className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-800 cursor-pointer"
+                  >
+                    Kembali ke Keranjang
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (onChooseOtherStore ? onChooseOtherStore(overStockItems[0]) : onBackToCart?.())}
+                    className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 dark:border-red-800 dark:bg-zinc-900 dark:text-red-300 cursor-pointer"
+                  >
+                    Pilih Toko Lain
+                  </button>
+                </div>
               </div>
-              <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
-                {activeItems.length > 0
-                  ? `${totalQty} item pesanan Anda tersedia di cabang Sportiva dan siap dikirim atau diambil langsung hari ini.`
-                  : 'Belum ada item aktif di keranjang Anda.'}
-              </p>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-950 text-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-400">
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">Stok Terkonfirmasi</h2>
+                  <span className="rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                    SIAP AMBIL
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
+                  {activeItems.length > 0
+                    ? `${totalQty} item pesanan Anda tersedia di cabang Sportiva dan siap dikirim atau diambil langsung hari ini.`
+                    : 'Belum ada item aktif di keranjang Anda.'}
+                </p>
+              </div>
+            </div>
+          )}
 
           {lowStockItems.length > 0 && (
             <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/80 p-4 dark:border-red-900/50 dark:bg-red-950/30">
@@ -529,8 +639,15 @@ export default function CheckoutPage({
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-zinc-800">
-                {group.items.map((item) => (
-                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
+                {group.items.map((item) => {
+                  const isItemOverStock = item.stock <= 0 || item.quantity > item.stock;
+                  return (
+                  <div
+                    key={item.id}
+                    className={`flex flex-wrap items-center justify-between gap-4 p-5 ${
+                      isItemOverStock ? 'bg-red-50/70 dark:bg-red-950/25' : ''
+                    }`}
+                  >
                     <div className="flex items-start gap-4">
                       <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800">
                         {item.image ? (
@@ -566,6 +683,11 @@ export default function CheckoutPage({
                         <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
                           {item.quantity} Unit × <strong className="text-slate-800 dark:text-zinc-200">{formatIDR(item.price)}</strong>
                         </p>
+                        {isItemOverStock && (
+                          <p className="mt-1 text-xs font-bold text-red-700 dark:text-red-400">
+                            Jumlah melebihi stok toko (tersisa {item.stock})
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -575,16 +697,17 @@ export default function CheckoutPage({
                       </p>
                       <span
                         className={`mt-1 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold ${
-                          item.stock <= 3
+                          item.stock <= 3 || isItemOverStock
                             ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
                             : 'bg-slate-950 text-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-400'
                         }`}
                       >
-                        • {item.stock <= 3 ? `Tersisa ${item.stock} Unit` : 'Siap Dipacking'}
+                        • {isItemOverStock ? `Stok Kurang (Sisa ${item.stock})` : item.stock <= 3 ? `Tersisa ${item.stock} Unit` : 'Siap Dipacking'}
                       </span>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-xs dark:border-zinc-800 dark:bg-zinc-950/40">
@@ -669,17 +792,37 @@ export default function CheckoutPage({
               </span>
             </div>
 
+            {isOutsideDeliveryCity && (
+              <div
+                role="alert"
+                className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+              >
+                Alamat di luar wilayah Kota Yogyakarta &mdash; pengiriman kurir tidak tersedia, silakan pilih <strong>Ambil di Toko (Pickup)</strong>.
+              </div>
+            )}
+
             {submitAttempted && !isFormValid && (
               <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
                 Mohon lengkapi semua kolom alamat penerima yang bertanda wajib (*).
               </p>
             )}
 
+            {hasStockConflict && (
+              <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                Perbaiki jumlah item yang melebihi stok toko sebelum melanjutkan checkout.
+              </p>
+            )}
+
             <div className="mt-4 space-y-2.5">
               <button
                 type="button"
+                disabled={hasStockConflict}
                 onClick={() => handleContinue(selectedShipping ? onProceedConfirmation : onSelectShippingPage)}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold shadow-sm transition ${
+                  hasStockConflict
+                    ? 'cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500'
+                    : 'bg-slate-950 text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 cursor-pointer'
+                }`}
               >
                 {selectedShipping ? 'Lanjutkan ke Konfirmasi Pesanan' : 'Lanjutkan ke Pengiriman'}
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

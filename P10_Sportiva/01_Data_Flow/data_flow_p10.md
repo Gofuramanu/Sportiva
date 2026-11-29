@@ -2,7 +2,10 @@
 
 **Proyek:** Sportiva (Platform E-Commerce Perlengkapan Olahraga Yogyakarta)  
 **Mata Kuliah:** Aplikasi Web (`INF60285`) — Program Studi Teknologi Informasi S1, Rombel K, UNY  
-**Penyusun:** Muhammad Ghafur Amanu Putra (`NIM: 24051130103`)
+**Penyusun (Kelompok 06):**
+- Muhammad Ghafur Amanu Putra Wardana (`NIM: 24051130103`)
+- Franciscus Xaverius Krisna Aji Sigit
+- Nadinda Shakila
 
 ---
 

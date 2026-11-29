@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 export const DEFAULT_SHIPPING_OPTIONS = [
   {
@@ -81,16 +81,20 @@ export default function ShippingOptionsPage({
   onSelectShipping,
   onConfirmShipping,
   onBackToCheckout,
+  shippingCity = 'Kota Yogyakarta',
 }) {
   const deliveryOptions = DEFAULT_SHIPPING_OPTIONS.filter((opt) => opt.type === 'delivery');
   const pickupOptions = DEFAULT_SHIPPING_OPTIONS.filter((opt) => opt.type === 'pickup');
+  const isDeliveryAllowed = shippingCity === 'Kota Yogyakarta';
 
   const initialOption =
     DEFAULT_SHIPPING_OPTIONS.find((opt) => opt.id === selectedShipping?.id) ||
     selectedShipping ||
     pickupOptions[0];
 
-  const [currentSelection, setCurrentSelection] = useState(initialOption);
+  const [currentSelection, setCurrentSelection] = useState(
+    !isDeliveryAllowed && initialOption?.type === 'delivery' ? pickupOptions[0] : initialOption
+  );
   const [showOuterAreaTip, setShowOuterAreaTip] = useState(false);
 
   const activeOption =
@@ -98,15 +102,25 @@ export default function ShippingOptionsPage({
       DEFAULT_SHIPPING_OPTIONS.find((opt) => opt.id === selectedShipping.id)) ||
     currentSelection;
 
-  const isDeliverySelected = activeOption?.type === 'delivery';
+  useEffect(() => {
+    if (!isDeliveryAllowed && activeOption?.type === 'delivery' && pickupOptions[0]) {
+      setCurrentSelection(pickupOptions[0]);
+      onSelectShipping?.(pickupOptions[0]);
+    }
+  }, [isDeliveryAllowed, activeOption?.type]);
+
+  const isDeliverySelected = isDeliveryAllowed && activeOption?.type === 'delivery';
   const isPickupSelected = activeOption?.type === 'pickup';
+  const canConfirm = Boolean(activeOption && (isDeliveryAllowed || activeOption.type === 'pickup'));
 
   const handleChooseOption = (option) => {
+    if (!isDeliveryAllowed && option.type === 'delivery') return;
     setCurrentSelection(option);
     onSelectShipping?.(option);
   };
 
   const handleConfirm = () => {
+    if (!canConfirm) return;
     onSelectShipping?.(activeOption);
     onConfirmShipping?.(activeOption);
   };
@@ -208,18 +222,30 @@ export default function ShippingOptionsPage({
             </div>
 
             {/* Delivery Courier Options */}
+            {!isDeliveryAllowed && (
+              <div
+                role="alert"
+                className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+              >
+                Alamat di luar wilayah Kota Yogyakarta ({shippingCity}) &mdash; pengiriman kurir tidak tersedia, silakan pilih <strong>Ambil di Toko (Pickup)</strong>.
+              </div>
+            )}
+
             <div className="mt-5 space-y-3">
               {deliveryOptions.map((option) => {
-                const selected = activeOption?.id === option.id;
+                const selected = isDeliveryAllowed && activeOption?.id === option.id;
                 return (
                   <button
                     key={option.id}
                     type="button"
+                    disabled={!isDeliveryAllowed}
                     onClick={() => handleChooseOption(option)}
                     className={`flex w-full flex-col gap-3 rounded-xl border p-4 text-left transition sm:flex-row sm:items-center sm:justify-between ${
-                      selected
-                        ? 'border-blue-600 bg-blue-50/50 dark:border-emerald-500 dark:bg-emerald-500/10'
-                        : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-slate-50 dark:border-zinc-800 dark:bg-zinc-950/50 dark:hover:border-zinc-700'
+                      !isDeliveryAllowed
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-100/70 opacity-50 dark:border-zinc-800 dark:bg-zinc-950/30'
+                        : selected
+                        ? 'border-blue-600 bg-blue-50/50 dark:border-emerald-500 dark:bg-emerald-500/10 cursor-pointer'
+                        : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-slate-50 dark:border-zinc-800 dark:bg-zinc-950/50 dark:hover:border-zinc-700 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -493,8 +519,13 @@ export default function ShippingOptionsPage({
 
             <button
               type="button"
+              disabled={!canConfirm}
               onClick={handleConfirm}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+              className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold shadow-sm transition ${
+                canConfirm
+                  ? 'bg-slate-950 text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 cursor-pointer'
+                  : 'cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500'
+              }`}
             >
               Konfirmasi Metode Pengiriman
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

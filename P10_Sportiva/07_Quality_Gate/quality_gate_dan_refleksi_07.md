@@ -1,7 +1,10 @@
 # 07_Quality_Gate — Checklist Quality Gate & Refleksi Modul 10
 
 **Proyek:** Sportiva — Backoffice Manajemen Produk (`P-A01` & `P-A02`)  
-**Penyusun:** Muhammad Ghafur Amanu Putra (`NIM: 24051130103`) — Rombel K, Prodi TI UNY  
+**Penyusun (Kelompok 06 — Rombel K, Prodi TI UNY):**
+- Muhammad Ghafur Amanu Putra Wardana (`NIM: 24051130103`)
+- Franciscus Xaverius Krisna Aji Sigit
+- Nadinda Shakila
 
 ---
 
