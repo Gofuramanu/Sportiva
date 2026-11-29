@@ -129,6 +129,13 @@ export default function HomeCatalogPage({
   const [showFilterBar, setShowFilterBar] = useState(false);
   const [wishlist, setWishlist] = useState([]);
 
+  const availableCategories = useMemo(() => {
+    const dynamicCats = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
+    const ordered = PRODUCT_CATEGORIES.filter((c) => c !== 'Semua' && dynamicCats.includes(c));
+    const extras = dynamicCats.filter((c) => !ordered.includes(c));
+    return ['Semua', ...ordered, ...extras];
+  }, [products]);
+
   const toggleWishlist = (e, productId) => {
     e.stopPropagation();
     setWishlist((prev) =>
@@ -440,7 +447,7 @@ export default function HomeCatalogPage({
 
       {/* Category Filter Pills */}
       <div className="flex flex-wrap items-center gap-2">
-        {PRODUCT_CATEGORIES.map((category) => {
+        {availableCategories.map((category) => {
           const isActive = selectedCategory === category;
           return (
             <button

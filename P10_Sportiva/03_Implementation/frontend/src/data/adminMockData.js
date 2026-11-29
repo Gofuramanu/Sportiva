@@ -53,6 +53,12 @@ export const PAYMENT_STATUS_CONFIG = {
     badgeClass:
       'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300',
   },
+  'Menunggu Verifikasi': {
+    label: 'Menunggu Verifikasi',
+    dotClass: 'bg-blue-500 dark:bg-sky-400',
+    badgeClass:
+      'border-blue-200 bg-blue-50 text-blue-700 dark:border-sky-500/25 dark:bg-sky-500/10 dark:text-sky-300',
+  },
   Kedaluwarsa: {
     label: 'Kedaluwarsa',
     dotClass: 'bg-slate-400 dark:bg-zinc-500',

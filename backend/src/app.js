@@ -3,6 +3,9 @@ const express = require('express');
 const cors = require('cors');
 const productRoutes = require('./routes/productRoutes');
 const authRoutes = require('./routes/authRoutes');
+const orderRoutes = require('./routes/orderRoutes');
+const stockRoutes = require('./routes/stockRoutes');
+const catalogRoutes = require('./routes/catalogRoutes');
 const { notFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 
 const app = express();
@@ -29,6 +32,9 @@ app.get('/api/v1/health', (req, res) => {
 // Core Routes
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/products', productRoutes);
+app.use('/api/v1/orders', orderRoutes);
+app.use('/api/v1/stocks', stockRoutes);
+app.use('/api/v1/catalog', catalogRoutes);
 
 // Unified 404 & 500 JSON Handlers
 app.use(notFoundHandler);

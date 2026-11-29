@@ -8,7 +8,14 @@ import StockManagementPage from './pages/StockManagementPage';
 import OrderManagementPage from './pages/OrderManagementPage';
 import CustomerPortal from './pages/customer/CustomerPortal';
 import { INITIAL_ORDERS } from './data/adminMockData';
-import { getAuthToken, setAuthToken } from './services/api';
+import {
+  getAuthToken,
+  setAuthToken,
+  orderApi,
+  catalogApi,
+  loadSharedOfflineOrders,
+  saveSharedOfflineOrders,
+} from './services/api';
 
 const PAGE_HASH_MAP = {
   '#/login': 'P-A00',
@@ -50,8 +57,42 @@ export default function App() {
     role: 'Administrator',
     email: 'admin@sportiva.co.id',
   });
-  const [orders, setOrders] = useState(INITIAL_ORDERS);
+  const [orders, setOrders] = useState([]);
+  const [dashboardStats, setDashboardStats] = useState({ productCount: 34, totalStock: 505 });
   const [focusedOrderId, setFocusedOrderId] = useState(null);
+
+  const loadAdminOrders = async () => {
+    const token = getAuthToken();
+    if (!token) return;
+    try {
+      const [ordRes, catRes] = await Promise.all([
+        orderApi.getAdminOrders(),
+        catalogApi.getStorefrontCatalog().catch(() => null),
+      ]);
+      if (Array.isArray(catRes?.data?.products)) {
+        const prods = catRes.data.products;
+        setDashboardStats({
+          productCount: prods.length,
+          totalStock: prods.reduce((acc, p) => acc + Number(p.stock || 0), 0),
+        });
+      }
+      if (Array.isArray(ordRes?.data)) {
+        const offline = loadSharedOfflineOrders();
+        setOrders([...ordRes.data, ...offline]);
+        return;
+      }
+    } catch {
+      // Fallback ke data offline bersama + INITIAL_ORDERS bila server tidak aktif
+    }
+    const offline = loadSharedOfflineOrders();
+    setOrders([...offline, ...INITIAL_ORDERS]);
+  };
+
+  useEffect(() => {
+    if (activePage !== 'SHOP' && activePage !== 'P-A00') {
+      loadAdminOrders();
+    }
+  }, [activePage]);
 
   const navigateTo = (pageId) => {
     setActivePage(pageId);
@@ -70,7 +111,6 @@ export default function App() {
   useEffect(() => {
     const onHashChange = () => {
       if (
-        !window.location.hash ||
         window.location.hash === '#/' ||
         isShopHash(window.location.hash)
       ) {
@@ -90,6 +130,10 @@ export default function App() {
     return (
       <CustomerPortal
         onSwitchToAdmin={() => navigateTo(getAuthToken() ? 'P-A01' : 'P-A00')}
+        onAdminLogin={(user) => {
+          if (user) setCurrentUser(user);
+          navigateTo('P-A01');
+        }}
       />
     );
   }
@@ -119,8 +163,8 @@ export default function App() {
       {activePage === 'P-A01' && (
         <DashboardPage
           orders={orders}
-          productCount={120}
-          totalStock={450}
+          productCount={dashboardStats.productCount}
+          totalStock={dashboardStats.totalStock}
           onNavigate={navigateTo}
           onInspectOrder={(orderId) => setFocusedOrderId(orderId)}
         />
@@ -138,6 +182,17 @@ export default function App() {
           setOrders={setOrders}
           focusedOrderId={focusedOrderId}
           onClearFocusedOrder={() => setFocusedOrderId(null)}
+          onRefreshOrders={loadAdminOrders}
+          onPersistOrderUpdate={async (orderId, payload) => {
+            if (typeof orderId === 'number') {
+              await orderApi.updateAdminOrderStatus(orderId, payload);
+            } else {
+              const updatedShared = loadSharedOfflineOrders().map((o) =>
+                o.id === orderId ? { ...o, ...payload } : o
+              );
+              saveSharedOfflineOrders(updatedShared);
+            }
+          }}
         />
       )}
     </BackofficeLayout>

@@ -815,25 +815,27 @@ export default function CartPage({
             </div>
           </div>
 
-          {/* Empty Cart Preview Card (matching prototype) */}
-          <div className="rounded-2xl border border-slate-200 bg-blue-50/40 p-5 text-center dark:border-zinc-800 dark:bg-zinc-900/70">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100/80 text-slate-700 dark:bg-zinc-800 dark:text-zinc-200">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13l-2.3 2.3a1 1 0 00.7 1.7H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
+          {/* Empty Cart Preview Card (Dev QA only) */}
+          {import.meta.env.DEV && (
+            <div className="rounded-2xl border border-slate-200 bg-blue-50/40 p-5 text-center dark:border-zinc-800 dark:bg-zinc-900/70">
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100/80 text-slate-700 dark:bg-zinc-800 dark:text-zinc-200">
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13l-2.3 2.3a1 1 0 00.7 1.7H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+              </div>
+              <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-zinc-100">Simulasi Keranjang Kosong</h3>
+              <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                Lihat tampilan preview apabila keranjang belanja Anda kosong.
+              </p>
+              <button
+                type="button"
+                onClick={() => onClearCart?.()}
+                className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-blue-600 underline-offset-4 hover:underline dark:text-emerald-400"
+              >
+                Kosongkan &amp; Lihat Preview →
+              </button>
             </div>
-            <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-zinc-100">Simulasi Keranjang Kosong</h3>
-            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-              Lihat tampilan preview apabila keranjang belanja Anda kosong.
-            </p>
-            <button
-              type="button"
-              onClick={() => onClearCart?.()}
-              className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-blue-600 underline-offset-4 hover:underline dark:text-emerald-400"
-            >
-              Kosongkan &amp; Lihat Preview →
-            </button>
-          </div>
+          )}
         </aside>
       </div>
     </div>

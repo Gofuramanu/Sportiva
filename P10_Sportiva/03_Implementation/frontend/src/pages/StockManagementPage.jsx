@@ -1,12 +1,15 @@
 // src/pages/StockManagementPage.jsx
-// MOCKUP TERISOLASI — P-A03: MANAJEMEN STOK (Murni Data Dummy Lokal, Mendukung Light & Dark Theme)
-import React, { useState, useMemo } from 'react';
+// P-A03: MANAJEMEN STOK (Terhubung ke SQLite /api/v1/stocks dengan fallback lokal)
+import React, { useState, useMemo, useEffect } from 'react';
 import ThemeToggle from '../components/ThemeToggle';
+import { stockApi } from '../services/api';
 
 const WAREHOUSE_BRANCHES = [
-  { id: 'YGY-01', name: 'Gudang Pusat (YGY-01)', location: 'Sleman, Yogyakarta' },
-  { id: 'YGY-02', name: 'Gerai Malioboro (YGY-02)', location: 'Kota Yogyakarta' },
-  { id: 'YGY-03', name: 'Gudang Transit (YGY-03)', location: 'Bantul, Yogyakarta' },
+  { id: 'YGY-01', name: 'Gerai Malioboro (YGY-01)', location: 'Kota Yogyakarta' },
+  { id: 'YGY-02', name: 'Gerai Bantul (YGY-02)', location: 'Kabupaten Bantul' },
+  { id: 'YGY-03', name: 'Gerai Sleman JCM (YGY-03)', location: 'Kabupaten Sleman' },
+  { id: 'YGY-04', name: 'Gerai Gejayan (YGY-04)', location: 'Depok, Sleman' },
+  { id: 'YGY-05', name: 'Gerai Ambarrukmo (YGY-05)', location: 'Depok, Sleman' },
 ];
 
 const CATEGORIES = [
@@ -140,6 +143,39 @@ const CONDITION_BADGE_MAP = {
 export default function StockManagementPage({ embedded = false, onNavigate }) {
   const [items, setItems] = useState(INITIAL_DUMMY_STOCK);
   const [selectedWarehouse, setSelectedWarehouse] = useState(WAREHOUSE_BRANCHES[0].id);
+  const [usingLiveDb, setUsingLiveDb] = useState(false);
+
+  const loadStocks = async (warehouseCode = selectedWarehouse) => {
+    try {
+      const res = await stockApi.getStocks(warehouseCode);
+      if (Array.isArray(res?.data) && res.data.length > 0) {
+        setItems(res.data);
+        setUsingLiveDb(true);
+        return true;
+      }
+    } catch {
+      // Fallback ke localStorage jika server backend offline
+    }
+    setUsingLiveDb(false);
+    try {
+      const cached = localStorage.getItem(`sportiva_mock_stocks_${warehouseCode}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          setItems(parsed);
+          return false;
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+    setItems(INITIAL_DUMMY_STOCK);
+    return false;
+  };
+
+  useEffect(() => {
+    loadStocks(selectedWarehouse);
+  }, [selectedWarehouse]);
 
   // Filter & Pagination state lokal
   const [searchQuery, setSearchQuery] = useState('');
@@ -222,17 +258,19 @@ export default function StockManagementPage({ embedded = false, onNavigate }) {
     setCurrentPage(1);
   };
 
-  const handleSimulateSync = () => {
+  const handleSimulateSync = async () => {
     if (isSyncing) return;
     setIsSyncing(true);
-    setTimeout(() => {
-      setIsSyncing(false);
+    try {
+      const live = await loadStocks(selectedWarehouse);
       const branch = WAREHOUSE_BRANCHES.find((b) => b.id === selectedWarehouse);
       showToast(
         'Sinkronisasi Selesai',
-        `Data stok untuk ${branch?.name || selectedWarehouse} telah disinkronkan (Simulasi Lokal).`
+        `Data stok untuk ${branch?.name || selectedWarehouse} telah disinkronkan (${live ? 'Database SQLite' : 'Mode Lokal'}).`
       );
-    }, 650);
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const handleExportCsv = () => {
@@ -280,7 +318,7 @@ export default function StockManagementPage({ embedded = false, onNavigate }) {
     setAdjustError('');
   };
 
-  const handleSaveStockAdjustment = (e) => {
+  const handleSaveStockAdjustment = async (e) => {
     e.preventDefault();
     if (!editingItem) return;
 
@@ -312,8 +350,41 @@ export default function StockManagementPage({ embedded = false, onNavigate }) {
       year: 'numeric',
     }).format(new Date());
 
-    setItems((prev) =>
-      prev.map((row) =>
+    if (usingLiveDb) {
+      try {
+        const res = await stockApi.updateStock(editingItem.id, {
+          stock: nextStock,
+          minStock: numericMin,
+        });
+        const updatedRow = res?.data;
+        setItems((prev) =>
+          prev.map((row) =>
+            row.id === editingItem.id
+              ? {
+                  ...(updatedRow || row),
+                  stock: updatedRow?.stock ?? nextStock,
+                  minStock: numericMin,
+                  updatedAt: updatedRow?.updatedAt || formattedToday,
+                }
+              : row
+          )
+        );
+        showToast(
+          'Stok Tersimpan ke Database',
+          `${editingItem.name} (${editingItem.sku}) diperbarui menjadi ${nextStock} unit (${adjustNote}).`
+        );
+        setEditingItem(null);
+        return;
+      } catch (err) {
+        if (err && err.code !== 'NETWORK_ERROR' && err.status > 0) {
+          setAdjustError(err.message || 'Gagal menyimpan pembaruan stok ke server.');
+          return;
+        }
+      }
+    }
+
+    setItems((prev) => {
+      const nextList = prev.map((row) =>
         row.id === editingItem.id
           ? {
               ...row,
@@ -322,8 +393,14 @@ export default function StockManagementPage({ embedded = false, onNavigate }) {
               updatedAt: formattedToday,
             }
           : row
-      )
-    );
+      );
+      try {
+        localStorage.setItem(`sportiva_mock_stocks_${selectedWarehouse}`, JSON.stringify(nextList));
+      } catch {
+        // Ignore storage error
+      }
+      return nextList;
+    });
 
     showToast(
       'Stok Diperbarui',

@@ -5,8 +5,8 @@ import { authApi, createLocalDemoTokens, setAuthToken } from '../services/api';
 import ThemeToggle from '../components/ThemeToggle';
 
 export default function LoginPage({ onLoginSuccess }) {
-  const [email, setEmail] = useState('admin@sportiva.co.id');
-  const [password, setPassword] = useState('AthleticGear2024!');
+  const [email, setEmail] = useState('admin');
+  const [password, setPassword] = useState('admin123');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -42,7 +42,7 @@ export default function LoginPage({ onLoginSuccess }) {
 
     try {
       // Coba login ke server backend terlebih dahulu
-      const res = await authApi.login(email.trim());
+      const res = await authApi.login(email.trim(), password);
       if (res?.data?.token) {
         setAuthToken(res.data.token);
         onLoginSuccess(res.data.user);
@@ -62,9 +62,22 @@ export default function LoginPage({ onLoginSuccess }) {
       }
 
       // Fallback lokal jika server offline (untuk demo UI P-A00)
+      const normalized = email.trim().toLowerCase();
+      const aliasEmail =
+        normalized === 'admin'
+          ? 'admin@sportiva.co.id'
+          : normalized === 'seller1'
+          ? 'seller1@sportiva.co.id'
+          : normalized === 'seller2'
+          ? 'seller2@sportiva.co.id'
+          : normalized;
       const demoUsers = createLocalDemoTokens();
-      const matched = demoUsers.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-      if (matched && password.trim().length >= 4) {
+      const matched = demoUsers.find((u) => u.email.toLowerCase() === aliasEmail);
+      const validPass =
+        aliasEmail === 'admin@sportiva.co.id'
+          ? password === 'admin123' || password === 'AthleticGear2024!'
+          : password.trim().length >= 4;
+      if (matched && validPass) {
         setAuthToken(matched.token);
         onLoginSuccess(matched);
         return;
@@ -97,8 +110,8 @@ export default function LoginPage({ onLoginSuccess }) {
   };
 
   const quickFillAccount = (targetEmail) => {
-    setEmail(targetEmail);
-    setPassword('AthleticGear2024!');
+    setEmail(targetEmail === 'admin@sportiva.co.id' ? 'admin' : targetEmail);
+    setPassword(targetEmail === 'admin@sportiva.co.id' ? 'admin123' : 'AthleticGear2024!');
     setFieldErrors({});
     setAuthError(null);
   };

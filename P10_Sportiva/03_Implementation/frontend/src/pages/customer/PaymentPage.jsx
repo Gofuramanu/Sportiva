@@ -179,6 +179,7 @@ export default function PaymentPage({
   );
   const [selectedEwalletProvider, setSelectedEwalletProvider] = useState('GoPay');
   const [showOrderSummary, setShowOrderSummary] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const activeMethodId = selectedPaymentMethod
     ? resolveMethodId(selectedPaymentMethod)
@@ -223,8 +224,14 @@ export default function PaymentPage({
     onSelectPaymentMethod?.(option.id, option);
   };
 
-  const handleTriggerStatus = (status) => {
-    onCompletePayment?.(status, activeMethod);
+  const handleTriggerStatus = async (status) => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await onCompletePayment?.(status, activeMethod);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -501,8 +508,9 @@ export default function PaymentPage({
               <div className="mt-6 space-y-3">
                 <button
                   type="button"
-                  onClick={() => handleTriggerStatus('success')}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+                  disabled={isSubmitting}
+                  onClick={() => handleTriggerStatus('pending')}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 cursor-pointer"
                 >
                   <svg
                     className="h-4 w-4"
@@ -516,19 +524,21 @@ export default function PaymentPage({
                     <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
                     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                   </svg>
-                  Simulasikan Pembayaran ({activeMethod.displayName})
+                  {isSubmitting
+                    ? 'Membuat Pesanan...'
+                    : `Buat Pesanan & Bayar (${activeMethod.displayName})`}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onBackToConfirmation?.()}
-                  className="flex w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="flex w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
                 >
                   Kembali ke Konfirmasi Pesanan
                 </button>
               </div>
 
-              {/* Sandbox Notice */}
+              {/* Verification Info Notice */}
               <div className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-blue-50/70 px-4 py-3 text-xs text-slate-600 dark:bg-zinc-950 dark:text-zinc-400">
                 <svg
                   className="h-4 w-4 shrink-0 text-blue-600 dark:text-emerald-400"
@@ -544,185 +554,9 @@ export default function PaymentPage({
                   <path d="M12 8h.01" />
                 </svg>
                 <span>
-                  Prototipe ini dirancang khusus untuk pengujian alur Checkout &amp; tidak memproses transaksi uang riil.
+                  Setelah pesanan dibuat, kirim pembayaran lalu konfirmasi di halaman Status Pesanan agar Admin Toko memverifikasi &amp; memproses pesanan Anda.
                 </span>
               </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Quick Scenario Switcher Divider */}
-        <div className="my-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-center gap-2 font-medium text-slate-700 dark:text-zinc-300">
-            <svg
-              className="h-4 w-4 text-blue-600 dark:text-emerald-400"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <line x1="4" x2="20" y1="21" y2="21" />
-              <line x1="4" x2="20" y1="14" y2="14" />
-              <line x1="4" x2="20" y1="7" y2="7" />
-              <circle cx="9" cy="7" r="2" />
-              <circle cx="15" cy="14" r="2" />
-              <circle cx="11" cy="21" r="2" />
-            </svg>
-            Ingin menguji skenario status pesanan tertentu secara cepat?
-          </div>
-          <span className="font-bold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
-            PILIH KARTU STATE DI BAWAH ↓
-          </span>
-        </div>
-
-        {/* Simulasi Status Alternatif (P-C08 Sandbox Cards) */}
-        <section>
-          <div className="mb-4">
-            <div className="flex items-center gap-2">
-              <svg
-                className="h-5 w-5 text-slate-900 dark:text-emerald-400"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                <polyline points="2 17 12 22 22 17" />
-                <polyline points="2 12 12 17 22 12" />
-              </svg>
-              <h2 className="text-lg font-extrabold text-slate-950 dark:text-zinc-50">
-                Simulasi Status Alternatif
-              </h2>
-            </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-              Demonstrasikan skenario transisi UI hasil pembayaran untuk evaluator &amp; pengujian interaktif:
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {/* State: Success */}
-            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-              <div>
-                <p className="mb-3 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  STATE: PEMBAYARAN BERHASIL
-                </p>
-                <div className="rounded-xl bg-slate-50 p-5 text-center dark:bg-zinc-950/70">
-                  <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400/25 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
-                    <svg
-                      className="h-6 w-6"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <h3 className="text-sm font-bold text-slate-950 dark:text-zinc-100">
-                    Pembayaran Berhasil!
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                    Pesanan Anda sedang diverifikasi gudang dan disiapkan untuk pengiriman.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleTriggerStatus('success')}
-                className="mt-4 w-full rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
-              >
-                Simulasikan Berhasil
-              </button>
-            </div>
-
-            {/* State: Pending */}
-            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-              <div>
-                <p className="mb-3 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
-                  <span className="h-2 w-2 rounded-full bg-blue-600" />
-                  STATE: MENUNGGU PEMBAYARAN
-                </p>
-                <div className="rounded-xl bg-blue-50/70 p-5 text-center dark:bg-blue-950/25">
-                  <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600/15 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
-                    <svg
-                      className="h-5 w-5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M5 22h14" />
-                      <path d="M5 2h14" />
-                      <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
-                      <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
-                    </svg>
-                  </div>
-                  <h3 className="text-sm font-bold text-slate-950 dark:text-zinc-100">
-                    Menunggu Pembayaran
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                    Selesaikan transfer VA sebelum batas waktu berakhir.
-                  </p>
-                  <p className="mt-2 font-mono text-xs font-bold text-blue-600 dark:text-blue-400">
-                    23 : 59 : 45
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleTriggerStatus('pending')}
-                className="mt-4 w-full rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25"
-              >
-                Simulasikan Menunggu
-              </button>
-            </div>
-
-            {/* State: Failed */}
-            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-              <div>
-                <p className="mb-3 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-zinc-400">
-                  <span className="h-2 w-2 rounded-full bg-rose-500" />
-                  STATE: PEMBAYARAN GAGAL
-                </p>
-                <div className="rounded-xl bg-rose-50/80 p-5 text-center dark:bg-rose-950/25">
-                  <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-rose-600 text-white dark:bg-rose-500">
-                    <svg
-                      className="h-5 w-5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M18 6 6 18" />
-                      <path d="m6 6 12 12" />
-                    </svg>
-                  </div>
-                  <h3 className="text-sm font-bold text-slate-950 dark:text-zinc-100">
-                    Pembayaran Gagal
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                    Saldo tidak mencukupi atau batas waktu sesi pembayaran telah habis.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleTriggerStatus('failed')}
-                className="mt-4 w-full rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20"
-              >
-                Simulasikan Gagal
-              </button>
             </div>
           </div>
         </section>

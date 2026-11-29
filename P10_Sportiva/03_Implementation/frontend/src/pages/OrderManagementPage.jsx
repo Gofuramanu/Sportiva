@@ -19,6 +19,8 @@ export default function OrderManagementPage({
   setOrders,
   focusedOrderId = null,
   onClearFocusedOrder,
+  onPersistOrderUpdate,
+  onRefreshOrders,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('');
@@ -100,11 +102,12 @@ export default function OrderManagementPage({
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((order) => {
+      const orderCode = String(order.orderNumber || order.id || '').toLowerCase();
       const matchSearch =
         !q ||
-        order.id.toLowerCase().includes(q) ||
-        order.customerName.toLowerCase().includes(q) ||
-        order.city.toLowerCase().includes(q);
+        orderCode.includes(q) ||
+        String(order.customerName || '').toLowerCase().includes(q) ||
+        String(order.city || '').toLowerCase().includes(q);
       const matchOrder = !orderStatusFilter || order.orderStatus === orderStatusFilter;
       const matchPay = !paymentStatusFilter || order.paymentStatus === paymentStatusFilter;
       return matchSearch && matchOrder && matchPay;
@@ -118,7 +121,7 @@ export default function OrderManagementPage({
     return filteredOrders.slice(start, start + pageSize);
   }, [filteredOrders, safePage]);
 
-  const handleSaveOrderUpdate = (e) => {
+  const handleSaveOrderUpdate = async (e) => {
     e.preventDefault();
     if (!selectedOrder) return;
 
@@ -141,23 +144,36 @@ export default function OrderManagementPage({
     }
 
     const pickup = isPickupOrder(selectedOrder);
+    if (!pickup && editOrderStatus === 'Dikirim' && !editTrackingNumber.trim()) {
+      setModalError('Nomor resi pengiriman wajib diisi sebelum mengubah status menjadi Dikirim.');
+      return;
+    }
+
+    const payload = {
+      orderStatus: editOrderStatus,
+      paymentStatus: editPaymentStatus,
+      trackingNumber: pickup ? '' : editTrackingNumber.trim(),
+      courier: editCourier,
+    };
+
+    try {
+      if (onPersistOrderUpdate) {
+        await onPersistOrderUpdate(selectedOrder.id, payload);
+      }
+    } catch (err) {
+      if (err && err.code !== 'NETWORK_ERROR' && err.status > 0) {
+        setModalError(err.message || 'Gagal memperbarui status pesanan di server.');
+        return;
+      }
+    }
+
     setOrders((prev) =>
-      prev.map((o) =>
-        o.id === selectedOrder.id
-          ? {
-              ...o,
-              orderStatus: editOrderStatus,
-              paymentStatus: editPaymentStatus,
-              trackingNumber: pickup ? '' : editTrackingNumber.trim(),
-              courier: editCourier,
-            }
-          : o
-      )
+      prev.map((o) => (o.id === selectedOrder.id ? { ...o, ...payload } : o))
     );
 
     showToast(
       'Pesanan Diperbarui',
-      `${selectedOrder.id} (${selectedOrder.customerName}) diperbarui ke status "${editOrderStatus}".`
+      `${selectedOrder.orderNumber || selectedOrder.id} (${selectedOrder.customerName}) diperbarui ke status "${editOrderStatus}".`
     );
     setModalError('');
     setSelectedOrder(null);
@@ -166,7 +182,7 @@ export default function OrderManagementPage({
   const handleExportCsv = () => {
     const headers = ['Nomor Pesanan', 'Tanggal', 'Pelanggan', 'Kota', 'Total', 'Status Pembayaran', 'Status Pesanan', 'Resi'];
     const rows = filteredOrders.map((o) => [
-      o.id,
+      o.orderNumber || o.id,
       o.date,
       `"${o.customerName}"`,
       `"${o.city}"`,
@@ -188,13 +204,15 @@ export default function OrderManagementPage({
     showToast('Ekspor Berhasil', `Laporan ${filteredOrders.length} pesanan diunduh sebagai CSV.`);
   };
 
-  const handleSyncOrders = () => {
+  const handleSyncOrders = async () => {
     if (isSyncing) return;
     setIsSyncing(true);
-    setTimeout(() => {
+    try {
+      await onRefreshOrders?.();
+      showToast('Sinkronisasi Pesanan', 'Daftar pesanan & status terbaru berhasil dimuat dari database.');
+    } finally {
       setIsSyncing(false);
-      showToast('Sinkronisasi Ekspedisi', 'Status resi & kurir wilayah DIY telah diperbarui.');
-    }, 600);
+    }
   };
 
   return (
@@ -444,7 +462,7 @@ export default function OrderManagementPage({
                     <tr key={order.id} className="transition-colors hover:bg-slate-50/90 dark:hover:bg-zinc-800/35">
                       <td className="px-6 py-4">
                         <p className="font-mono text-xs font-bold text-slate-900 dark:text-zinc-100">
-                          {order.id}
+                          {order.orderNumber || order.id}
                         </p>
                         {order.trackingNumber && (
                           <p className="mt-0.5 font-mono text-[10px] text-slate-400 dark:text-zinc-500">
@@ -631,7 +649,7 @@ export default function OrderManagementPage({
                   Detail &amp; Dispatch Pesanan
                 </span>
                 <h2 className="mt-0.5 font-mono text-lg font-bold text-slate-900 dark:text-zinc-100">
-                  {selectedOrder.id}
+                  {selectedOrder.orderNumber || selectedOrder.id}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-zinc-400">
                   {selectedOrder.customerName} &bull; {selectedOrder.address}

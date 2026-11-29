@@ -124,7 +124,7 @@ export default function DashboardPage({
             </div>
           </div>
           <p className="mt-3 text-xs font-medium text-slate-500 dark:text-zinc-400">
-            <span className="text-blue-600 dark:text-indigo-400">&bull;</span> Di 3 Gudang &amp; Toko DIY
+            <span className="text-blue-600 dark:text-indigo-400">&bull;</span> Di 5 Gerai &amp; Gudang DIY
           </p>
         </button>
 
@@ -231,7 +231,7 @@ export default function DashboardPage({
                   <tr key={order.id} className="transition-colors hover:bg-slate-50/90 dark:hover:bg-zinc-800/35">
                     <td className="px-6 py-4 font-mono text-xs font-bold text-slate-900 dark:text-zinc-100">
                       <span className="mr-1.5 text-blue-600 dark:text-emerald-400">#</span>
-                      {order.id.replace('#', '')}
+                      {String(order.orderNumber || order.id).replace('#', '')}
                     </td>
                     <td className="px-4 py-4 text-xs text-slate-500 dark:text-zinc-400">{order.date}</td>
                     <td className="px-4 py-4">

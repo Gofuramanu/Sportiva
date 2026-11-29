@@ -20,13 +20,13 @@ function getTodayIndonesianDate() {
 }
 
 const DEFAULT_SHIPPING_INFO = {
-  fullName: 'Budi Santoso',
-  phone: '+62 812-3456-7890',
-  email: 'budi.santoso@email.com',
-  address: 'Jl. Magelang KM 10, Sleman (Dalam Kota)',
-  district: 'Sleman',
-  city: 'Kota Yogyakarta, D.I. Yogyakarta',
-  postalCode: '55242',
+  fullName: '',
+  phone: '',
+  email: '',
+  address: '',
+  district: '',
+  city: 'Kota Yogyakarta',
+  postalCode: '',
   notes: '',
 };
 
@@ -77,10 +77,12 @@ export default function OrderConfirmationPage({
   cartItems = [],
   shippingInfo = {},
   selectedShipping = null,
+  discount: discountProp = 0,
   onEditCheckout,
   onConfirmOrder,
 }) {
   const [showSupportModal, setShowSupportModal] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const mergedShippingInfo = {
     ...DEFAULT_SHIPPING_INFO,
@@ -149,11 +151,12 @@ export default function OrderConfirmationPage({
   );
 
   const shippingCost = cartItems.length > 0 ? Number(activeShipping.cost || 0) : 0;
-  const discount = Number(shippingInfo?.discount ?? 0);
+  const discount = Number(discountProp || shippingInfo?.discount || 0);
   const grandTotal = Math.max(0, subtotal + shippingCost - discount);
 
   const handleConfirm = () => {
-    if (cartItems.length === 0) return;
+    if (cartItems.length === 0 || isSubmitting) return;
+    setIsSubmitting(true);
     onConfirmOrder?.({
       id: previewOrderId,
       date: transactionDate,
@@ -584,11 +587,12 @@ export default function OrderConfirmationPage({
                     </div>
 
                     <p className="text-sm font-bold text-slate-950 dark:text-zinc-100">
-                      {activeShipping.pickupStore || 'Sportiva Store Gondokusuman'}
+                      {activeShipping.storeName || activeShipping.pickupStore || 'Sportiva Store Malioboro'}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-                      {activeShipping.pickupAddress ||
-                        'Jl. Sudirman, Gondokusuman, Kota Yogyakarta, D.I. Yogyakarta'}
+                      {activeShipping.storeAddress ||
+                        activeShipping.pickupAddress ||
+                        'Jl. Malioboro No. 88, Gedongtengen, Kota Yogyakarta'}
                     </p>
                   </div>
 

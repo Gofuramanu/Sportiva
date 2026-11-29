@@ -286,13 +286,15 @@ export default function CheckoutPage({
             </svg>
             Garansi Gerai Fisik
           </span>
-          <button
-            type="button"
-            onClick={() => setSimulatedError(true)}
-            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300 cursor-pointer"
-          >
-            Simulasi Checkout Gagal
-          </button>
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              onClick={() => setSimulatedError(true)}
+              className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300 cursor-pointer"
+            >
+              Simulasi Checkout Gagal
+            </button>
+          )}
         </div>
       </div>
 
@@ -817,14 +819,25 @@ export default function CheckoutPage({
               <button
                 type="button"
                 disabled={hasStockConflict}
-                onClick={() => handleContinue(selectedShipping ? onProceedConfirmation : onSelectShippingPage)}
+                onClick={() => {
+                  const needsPickupSwitch = isOutsideDeliveryCity && selectedShipping?.type === 'delivery';
+                  handleContinue(
+                    selectedShipping && !needsPickupSwitch
+                      ? onProceedConfirmation
+                      : onSelectShippingPage
+                  );
+                }}
                 className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold shadow-sm transition ${
                   hasStockConflict
                     ? 'cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500'
                     : 'bg-slate-950 text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 cursor-pointer'
                 }`}
               >
-                {selectedShipping ? 'Lanjutkan ke Konfirmasi Pesanan' : 'Lanjutkan ke Pengiriman'}
+                {isOutsideDeliveryCity && selectedShipping?.type === 'delivery'
+                  ? 'Pilih Pickup Gerai (Wajib Luar Kota)'
+                  : selectedShipping
+                  ? 'Lanjutkan ke Konfirmasi Pesanan'
+                  : 'Lanjutkan ke Pengiriman'}
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                 </svg>

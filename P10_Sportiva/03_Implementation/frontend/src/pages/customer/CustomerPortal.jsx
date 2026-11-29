@@ -16,6 +16,95 @@ import OrderConfirmationPage from './OrderConfirmationPage';
 import PaymentPage from './PaymentPage';
 import OrderStatusPage from './OrderStatusPage';
 import CustomerLoginPage, { CUSTOMER_SESSION_KEY } from './CustomerLoginPage';
+import {
+  orderApi,
+  catalogApi,
+  loadSharedOfflineOrders,
+  saveSharedOfflineOrders,
+} from '../../services/api';
+
+const STORE_CODE_TO_FRONT_ID = {
+  'YGY-01': 'store-malioboro',
+  'YGY-02': 'store-bantul',
+  'YGY-03': 'store-sleman',
+  'YGY-04': 'store-gejayan',
+  'YGY-05': 'store-amplaz',
+};
+
+const VISUAL_BY_CATEGORY = {
+  Sepatu: 'running-shoe',
+  Lari: 'running-shoe',
+  Basket: 'basketball-shoe',
+  Badminton: 'badminton-racket',
+  'Raket & Badminton': 'badminton-racket',
+  Tenis: 'tennis-racket',
+  'Alat Olahraga': 'football',
+  'Sepak Bola': 'football',
+  Pakaian: 'basketball-jersey',
+  Renang: 'swim-goggles',
+  Aksesoris: 'gym-bag',
+  'Aksesoris & Gym': 'gym-bag',
+};
+
+const STOREFRONT_CATEGORY_MAP = {
+  Sepatu: 'Lari',
+  'Alat Olahraga': 'Sepak Bola',
+  Pakaian: 'Basket',
+  'Raket & Badminton': 'Badminton',
+  'Aksesoris & Gym': 'Aksesoris',
+};
+
+function mergeBackendCatalogProducts(dbProducts = []) {
+  return dbProducts.map((dbp) => {
+    const matchedTemplate = CUSTOMER_PRODUCTS.find(
+      (tpl) =>
+        (dbp.sku && tpl.sku === dbp.sku) ||
+        tpl.name.toLowerCase() === String(dbp.name || '').toLowerCase()
+    );
+    const branchList = Array.isArray(dbp.storeStocks) && dbp.storeStocks.length > 0
+      ? dbp.storeStocks.map((ss) => ({
+          storeId: STORE_CODE_TO_FRONT_ID[ss.storeCode] || `store-${ss.storeId}`,
+          stock: Number(ss.stock || 0),
+        }))
+      : matchedTemplate?.storeAvailability || STORE_BRANCHES.map((b) => ({ storeId: b.id, stock: Math.max(0, Math.floor(Number(dbp.stock || 0) / 5)) }));
+
+    if (matchedTemplate) {
+      return {
+        ...matchedTemplate,
+        dbId: dbp.id,
+        sku: dbp.sku || matchedTemplate.sku,
+        name: dbp.name || matchedTemplate.name,
+        price: Number(dbp.price || matchedTemplate.price),
+        stock: Number(dbp.stock ?? matchedTemplate.stock),
+        storeAvailability: branchList,
+      };
+    }
+
+    return {
+      id: `db-${dbp.id}`,
+      dbId: dbp.id,
+      sku: dbp.sku || `PRD-${dbp.id}`,
+      name: dbp.name,
+      brand: 'Sportiva Original',
+      category: STOREFRONT_CATEGORY_MAP[dbp.category] || dbp.category || 'Aksesoris',
+      price: Number(dbp.price || 0),
+      originalPrice: null,
+      rating: 4.8,
+      reviewCount: 25,
+      soldCount: '50+',
+      stock: Number(dbp.stock || 0),
+      sizes: ['Standard'],
+      colors: ['Hitam / Abu'],
+      description: dbp.description || 'Perlengkapan olahraga resmi Sportiva.',
+      specs: [{ label: 'Kategori', value: dbp.category || 'Olahraga' }],
+      imageBadge: 'BARU',
+      visualKey: VISUAL_BY_CATEGORY[dbp.category] || 'gym-bag',
+      accentFrom: 'from-slate-800',
+      accentTo: 'to-blue-950',
+      storeAvailability: branchList,
+    };
+  });
+}
 
 const CART_STORAGE_KEY = 'sportiva_customer_cart_v1';
 const PROTECTED_CHECKOUT_SCREENS = new Set(['checkout', 'shipping', 'confirm', 'payment', 'status']);
@@ -158,7 +247,7 @@ function buildFallbackOrder(cartItems, shippingInfo, selectedShipping, selectedP
   };
 }
 
-export default function CustomerPortal({ onSwitchToAdmin }) {
+export default function CustomerPortal({ onSwitchToAdmin, onAdminLogin }) {
   const [customerUser, setCustomerUser] = useState(getInitialCustomerSession);
   const [pendingCheckoutHash, setPendingCheckoutHash] = useState('');
   const [route, setRoute] = useState(() => {
@@ -170,6 +259,7 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
+  const [catalogProducts, setCatalogProducts] = useState(CUSTOMER_PRODUCTS);
   const [cartItems, setCartItems] = useState(getInitialCart);
   const [selectedVariant, setSelectedVariant] = useState({ size: null, color: null });
   const [selectedStore, setSelectedStore] = useState(STORE_BRANCHES[0]);
@@ -186,9 +276,52 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
   const [selectedShipping, setSelectedShipping] = useState(DEFAULT_SHIPPING_OPTIONS[0]);
   const [checkoutPromo, setCheckoutPromo] = useState({ promoCode: '', discount: 0 });
   const [activeOrder, setActiveOrder] = useState(null);
+  const [myOrders, setMyOrders] = useState([]);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('va-bca');
-  const [paymentStatus, setPaymentStatus] = useState('success');
   const [toast, setToast] = useState(null);
+
+  const loadCustomerOrders = async (session = customerUser) => {
+    if (!session) {
+      setMyOrders([]);
+      return;
+    }
+    try {
+      if (session.token) {
+        const res = await orderApi.getMyOrders(session.token);
+        if (Array.isArray(res?.data)) {
+          setMyOrders(res.data);
+          return;
+        }
+      }
+    } catch {
+      // Fallback ke penyimpanan bersama lokal jika backend offline
+    }
+    const offline = loadSharedOfflineOrders().filter(
+      (o) => !o.customerEmail || o.customerEmail.toLowerCase() === session.email?.toLowerCase()
+    );
+    setMyOrders(offline);
+  };
+
+  useEffect(() => {
+    loadCustomerOrders(customerUser);
+  }, [customerUser?.email, customerUser?.token]);
+
+  useEffect(() => {
+    let active = true;
+    catalogApi
+      .getStorefrontCatalog()
+      .then((res) => {
+        if (active && Array.isArray(res?.data?.products) && res.data.products.length > 0) {
+          setCatalogProducts(mergeBackendCatalogProducts(res.data.products));
+        }
+      })
+      .catch(() => {
+        // Offline fallback memakai CUSTOMER_PRODUCTS bawaan
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Sync localStorage whenever cartItems changes
   useEffect(() => {
@@ -258,12 +391,13 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
   };
 
   const activeProduct = useMemo(() => {
-    if (!route.productId) return CUSTOMER_PRODUCTS[0];
+    const list = catalogProducts.length > 0 ? catalogProducts : CUSTOMER_PRODUCTS;
+    if (!route.productId) return list[0];
     return (
-      CUSTOMER_PRODUCTS.find((p) => p.id === route.productId || p.sku === route.productId) ||
-      CUSTOMER_PRODUCTS[0]
+      list.find((p) => p.id === route.productId || p.sku === route.productId) ||
+      list[0]
     );
-  }, [route.productId]);
+  }, [route.productId, catalogProducts]);
 
   const cartCount = useMemo(
     () => cartItems.reduce((sum, item) => sum + Number(item.quantity ?? item.qty ?? 1), 0),
@@ -349,8 +483,24 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
 
   const effectiveOrder = useMemo(() => {
     if (activeOrder) return activeOrder;
-    return buildFallbackOrder(cartItems, shippingInfo, selectedShipping, selectedPaymentMethod);
-  }, [activeOrder, cartItems, shippingInfo, selectedShipping, selectedPaymentMethod]);
+    if (cartItems.length === 0) return null;
+    const subtotal = cartItems.reduce(
+      (sum, item) => sum + Number(item.price || 0) * Number(item.quantity ?? item.qty ?? 1),
+      0
+    );
+    const shippingCost = Number(selectedShipping?.cost || 0);
+    const discount = Number(checkoutPromo.discount || 0);
+    return {
+      items: cartItems,
+      shippingInfo,
+      shippingMethod: selectedShipping,
+      subtotal,
+      shippingCost,
+      discount,
+      promoCode: checkoutPromo.promoCode,
+      total: Math.max(0, subtotal + shippingCost - discount),
+    };
+  }, [activeOrder, cartItems, shippingInfo, selectedShipping, checkoutPromo]);
 
   const activeNav = useMemo(() => {
     if (route.screen === 'availability') return 'stores';
@@ -454,10 +604,15 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
         </div>
       )}
 
-      {/* P-C00: Login / Register Pelanggan */}
+      {/* P-C00: Login / Register Pelanggan & Redirect Role Admin */}
       {route.screen === 'login' && (
         <CustomerLoginPage
           redirectHint={pendingCheckoutHash}
+          onAdminLogin={(adminUser) => {
+            setCustomerUser(null);
+            setPendingCheckoutHash('');
+            onAdminLogin?.(adminUser);
+          }}
           onSuccess={(session) => {
             setCustomerUser(session);
             setShippingInfo((prev) => ({
@@ -483,7 +638,7 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
       {/* P-C01: Beranda & Katalog Produk (+ Katalog Tanpa Hasil) */}
       {route.screen === 'catalog' && (
         <HomeCatalogPage
-          products={CUSTOMER_PRODUCTS}
+          products={catalogProducts}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           selectedCategory={selectedCategory}
@@ -594,6 +749,7 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
           cartItems={cartItems}
           shippingInfo={shippingInfo}
           selectedShipping={selectedShipping}
+          discount={checkoutPromo.discount}
           onEditCheckout={() => navigateShop('#/shop/checkout')}
           onConfirmOrder={(orderPayload) => {
             const discount = Number(orderPayload?.discount || checkoutPromo.discount || 0);
@@ -618,28 +774,131 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
           onSelectPaymentMethod={(methodId) => {
             if (methodId) setSelectedPaymentMethod(methodId);
           }}
-          onCompletePayment={(status, methodObj) => {
-            const nextStatus = status || 'success';
-            setPaymentStatus(nextStatus);
-            setActiveOrder((prev) => ({
-              ...(prev || effectiveOrder),
-              paymentMethod: methodObj || (prev || effectiveOrder).paymentMethod,
-            }));
-            if (nextStatus === 'success') {
-              setCartItems([]);
+          onCompletePayment={async (_status, methodObj) => {
+            const draft = effectiveOrder || {};
+            const methodLabel = methodObj?.displayName || methodObj?.name || 'Virtual Account BCA';
+            const isPickup =
+              selectedShipping?.type === 'pickup' ||
+              String(selectedShipping?.id || '').startsWith('pickup');
+
+            let savedOrder = null;
+            try {
+              if (customerUser?.token) {
+                const res = await orderApi.createOrder(
+                  {
+                    recipient_name: shippingInfo.recipientName || customerUser?.name || 'Pelanggan Sportiva',
+                    recipient_phone: shippingInfo.phone || customerUser?.phone || '081200000000',
+                    shipping_city: shippingInfo.city || 'Kota Yogyakarta',
+                    shipping_address: `${shippingInfo.address}${shippingInfo.district ? `, ${shippingInfo.district}` : ''} ${shippingInfo.postalCode || ''}`.trim(),
+                    notes: shippingInfo.notes || '',
+                    shipping_method_id: selectedShipping?.id || 'pickup-malioboro',
+                    shipping_method: selectedShipping?.name || 'Pickup Gerai Sportiva',
+                    fulfillment_type: isPickup ? 'pickup' : 'delivery',
+                    payment_method: methodLabel,
+                    promo_code: checkoutPromo.promoCode || '',
+                    items: (draft.items || cartItems).map((it) => ({
+                      sku: it.sku,
+                      product_id: it.id,
+                      name: it.name,
+                      size: it.size || it.selectedSize || '',
+                      color: it.color || it.selectedColor || '',
+                      quantity: Number(it.quantity ?? it.qty ?? 1),
+                    })),
+                  },
+                  customerUser.token
+                );
+                savedOrder = res?.data || null;
+              }
+            } catch {
+              // Fallback offline jika backend lokal tidak aktif
             }
+
+            if (!savedOrder) {
+              const subtotal = Number(draft.subtotal || 0);
+              const shippingCost = Number(draft.shippingCost ?? selectedShipping?.cost ?? 0);
+              const discount = Number(draft.discount || checkoutPromo.discount || 0);
+              const orderNumber = `SPV-${Date.now().toString().slice(-6)}`;
+              savedOrder = {
+                id: orderNumber,
+                orderNumber,
+                date: new Date().toLocaleDateString('id-ID', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                }),
+                customerName: shippingInfo.recipientName || customerUser?.name || 'Pelanggan',
+                customerEmail: customerUser?.email || '',
+                customerPhone: shippingInfo.phone || customerUser?.phone || '',
+                initials: (shippingInfo.recipientName || customerUser?.name || 'SP').slice(0, 2).toUpperCase(),
+                city: shippingInfo.city || 'Kota Yogyakarta',
+                address: shippingInfo.address || '-',
+                fulfillment: isPickup ? 'pickup' : 'delivery',
+                courier: isPickup ? selectedShipping?.name : 'Kurir Sportiva DIY',
+                trackingNumber: '',
+                storeName: selectedShipping?.storeName || 'Sportiva Store Malioboro',
+                subtotal,
+                shippingCost,
+                promoCode: checkoutPromo.promoCode || '',
+                discount,
+                total: Math.max(0, subtotal + shippingCost - discount),
+                orderStatus: 'Menunggu',
+                paymentStatus: 'Menunggu',
+                paymentMethod: methodLabel,
+                paymentReference: `PAY-${orderNumber}`,
+                expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+                items: (draft.items || cartItems).map((it) => ({
+                  sku: it.sku,
+                  name: it.name,
+                  qty: Number(it.quantity ?? it.qty ?? 1),
+                  price: Number(it.price || 0),
+                })),
+              };
+              const existing = loadSharedOfflineOrders();
+              saveSharedOfflineOrders([savedOrder, ...existing]);
+            }
+
+            setActiveOrder(savedOrder);
+            setMyOrders((prev) => [savedOrder, ...prev.filter((o) => o.id !== savedOrder.id)]);
+            setCartItems([]);
+            setCheckoutPromo({ promoCode: '', discount: 0 });
             navigateShop('#/shop/status');
           }}
           onBackToConfirmation={() => navigateShop('#/shop/confirm')}
         />
       )}
 
-      {/* P-C09: Status Pesanan (Berhasil / Menunggu / Gagal) */}
+      {/* P-C09: Status Pesanan (Riwayat Tunggal & Verifikasi Admin) */}
       {route.screen === 'status' && (
         <OrderStatusPage
-          order={effectiveOrder}
-          paymentStatus={paymentStatus}
-          onChangePaymentStatus={(nextStatus) => setPaymentStatus(nextStatus)}
+          order={myOrders.find((o) => o.id === activeOrder?.id) || activeOrder || myOrders[0] || null}
+          orders={myOrders}
+          onSelectOrder={(ord) => setActiveOrder(ord)}
+          onConfirmPayment={async (orderId) => {
+            let updatedOrder = null;
+            try {
+              if (customerUser?.token) {
+                const res = await orderApi.confirmPayment(orderId, customerUser.token);
+                updatedOrder = res?.data || null;
+              }
+            } catch {
+              // Offline fallback
+            }
+
+            if (!updatedOrder) {
+              const updatedList = loadSharedOfflineOrders().map((o) =>
+                o.id === orderId ? { ...o, paymentStatus: 'Menunggu Verifikasi' } : o
+              );
+              saveSharedOfflineOrders(updatedList);
+              updatedOrder = updatedList.find((o) => o.id === orderId) || null;
+            }
+
+            if (updatedOrder) {
+              setActiveOrder(updatedOrder);
+              setMyOrders((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
+            }
+            setToast({ message: 'Konfirmasi pembayaran dikirim ke Admin Toko untuk verifikasi.' });
+          }}
+          onRefreshOrders={() => loadCustomerOrders(customerUser)}
           onRetryPayment={() => navigateShop('#/shop/payment')}
           onBackToCatalog={() => navigateShop('#/shop')}
         />

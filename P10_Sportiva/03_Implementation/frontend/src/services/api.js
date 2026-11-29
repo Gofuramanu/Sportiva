@@ -406,8 +406,8 @@ function handleMockRequest(endpoint, { method = 'GET', body, params } = {}) {
   throw new ApiError({ status: 404, code: 'NOT_FOUND', message: 'Endpoint tidak ditemukan' });
 }
 
-export async function apiRequest(endpoint, { method = 'GET', body, params, requireAuth = false } = {}) {
-  if (isMockMode()) {
+export async function apiRequest(endpoint, { method = 'GET', body, params, requireAuth = false, token: tokenOverride } = {}) {
+  if (isMockMode() && !endpoint.startsWith('/orders') && !endpoint.startsWith('/auth') && !endpoint.startsWith('/stocks') && !endpoint.startsWith('/catalog')) {
     return new Promise((resolve, reject) => {
       setTimeout(() => {
         try {
@@ -435,7 +435,7 @@ export async function apiRequest(endpoint, { method = 'GET', body, params, requi
     headers['Content-Type'] = 'application/json';
   }
 
-  const token = getAuthToken();
+  const token = tokenOverride || getAuthToken();
   if ((token || requireAuth) && token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -498,7 +498,90 @@ function getDefaultErrorMessage(status) {
 
 export const authApi = {
   getDemoTokens: () => apiRequest('/auth/demo-tokens', { method: 'GET' }),
-  login: (email) => apiRequest('/auth/login', { method: 'POST', body: { email } }),
+  login: (email, password) =>
+    apiRequest('/auth/login', { method: 'POST', body: { email, password } }),
+  register: ({ name, email, phone, password }) =>
+    apiRequest('/auth/register', { method: 'POST', body: { name, email, phone, password } }),
+  me: () => apiRequest('/auth/me', { method: 'GET', requireAuth: true }),
+};
+
+export const SHARED_ORDERS_KEY = 'sportiva_shared_orders_v1';
+
+export function loadSharedOfflineOrders() {
+  try {
+    const raw = localStorage.getItem(SHARED_ORDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSharedOfflineOrders(orders) {
+  try {
+    localStorage.setItem(SHARED_ORDERS_KEY, JSON.stringify(Array.isArray(orders) ? orders : []));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export const orderApi = {
+  createOrder: (payload, customerToken) =>
+    apiRequest('/orders', {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+      token: customerToken,
+    }),
+
+  getMyOrders: (customerToken) =>
+    apiRequest('/orders/my', {
+      method: 'GET',
+      requireAuth: true,
+      token: customerToken,
+    }),
+
+  confirmPayment: (orderId, customerToken) =>
+    apiRequest(`/orders/${encodeURIComponent(orderId)}/confirm-payment`, {
+      method: 'POST',
+      requireAuth: true,
+      token: customerToken,
+    }),
+
+  getAdminOrders: () =>
+    apiRequest('/orders', {
+      method: 'GET',
+      requireAuth: true,
+    }),
+
+  updateAdminOrderStatus: (orderId, payload) =>
+    apiRequest(`/orders/${encodeURIComponent(orderId)}/status`, {
+      method: 'PATCH',
+      body: payload,
+      requireAuth: true,
+    }),
+};
+
+export const catalogApi = {
+  getStorefrontCatalog: () =>
+    apiRequest('/catalog', { method: 'GET' }),
+};
+
+export const stockApi = {
+  getStocks: (storeCode = 'YGY-01') =>
+    apiRequest('/stocks', {
+      method: 'GET',
+      params: storeCode ? { storeCode } : undefined,
+      requireAuth: true,
+    }),
+
+  updateStock: (id, payload) =>
+    apiRequest(`/stocks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: payload,
+      requireAuth: true,
+    }),
 };
 
 export const productApi = {

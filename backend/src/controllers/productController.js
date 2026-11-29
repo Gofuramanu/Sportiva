@@ -1,6 +1,57 @@
 // src/controllers/productController.js
 const { Op } = require('sequelize');
-const { Product, Category, sequelize } = require('../models');
+const { Product, Category, Store, StoreStock, sequelize } = require('../models');
+
+async function syncBranchStocksForProduct(productId, targetTotalStock, transaction) {
+  const safeTotal = Math.max(0, Number(targetTotalStock) || 0);
+  const stores = await Store.findAll({
+    where: { is_active: true },
+    order: [['id', 'ASC']],
+    transaction,
+  });
+  if (stores.length === 0) return;
+
+  const existing = await StoreStock.findAll({
+    where: { product_id: productId },
+    order: [['store_id', 'ASC']],
+    transaction,
+  });
+
+  if (existing.length === 0) {
+    const base = Math.floor(safeTotal / stores.length);
+    let rem = safeTotal % stores.length;
+    for (const st of stores) {
+      const qty = base + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem -= 1;
+      await StoreStock.create(
+        { store_id: st.id, product_id: productId, stock: qty, min_stock: 10 },
+        { transaction }
+      );
+    }
+    return;
+  }
+
+  const currentSum = existing.reduce((sum, s) => sum + Number(s.stock || 0), 0);
+  let delta = safeTotal - currentSum;
+  if (delta === 0) return;
+
+  if (delta > 0) {
+    // Tambahkan selisih stok masuk ke cabang utama pertama
+    await existing[0].update({ stock: Number(existing[0].stock || 0) + delta }, { transaction });
+  } else {
+    // Kurangi secara proporsional dari cabang agar tidak negatif
+    let toDeduct = Math.abs(delta);
+    for (const row of existing) {
+      if (toDeduct <= 0) break;
+      const available = Number(row.stock || 0);
+      const take = Math.min(available, toDeduct);
+      if (take > 0) {
+        await row.update({ stock: available - take }, { transaction });
+        toDeduct -= take;
+      }
+    }
+  }
+}
 
 const ALLOWED_ROLES = ['Seller', 'Admin'];
 const ALLOWED_STATUSES = ['active', 'draft', 'archived'];
@@ -101,6 +152,8 @@ exports.createProduct = async (req, res) => {
         { transaction: t }
       );
     }
+
+    await syncBranchStocksForProduct(newProduct.id, newProduct.stock, t);
 
     await t.commit();
 
@@ -319,6 +372,9 @@ exports.updateProduct = async (req, res) => {
     });
 
     await product.update(allowedUpdates, { transaction: t });
+    if (allowedUpdates.stock !== undefined) {
+      await syncBranchStocksForProduct(product.id, allowedUpdates.stock, t);
+    }
     await t.commit();
 
     const updatedWithCategory = await Product.findByPk(product.id, {
@@ -367,6 +423,7 @@ exports.deleteProduct = async (req, res) => {
       });
     }
 
+    await StoreStock.destroy({ where: { product_id: product.id }, transaction: t });
     await product.destroy({ transaction: t });
     await t.commit();
 

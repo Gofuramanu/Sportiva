@@ -203,7 +203,170 @@ async function runTests() {
     assert.strictEqual(afterCount, beforeCount);
     record('T07', 'Integritas Transaksi Atomik (No Partial Save)', true, `Total tetap ${afterCount} setelah rollback`);
 
-    console.log('\nRingkasan: 7/7 Skenario Backend E2E Lulus (100% PASS).');
+    // T08: User Auth DB (Register Customer -> Duplicate 409 -> Password Hash Login 200/401 -> /auth/me)
+    const regRes = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Pelanggan Baru Test',
+        email: 'baru@sportiva.co.id',
+        phone: '081299887766',
+        password: 'PasswordKuat123',
+        role: 'Admin', // Harus diabaikan oleh server dan dikunci ke Customer
+      }),
+    });
+    const regJson = await regRes.json();
+    assert.strictEqual(regRes.status, 201);
+    assert.strictEqual(regJson.data.user.role, 'Customer');
+
+    const dupRegRes = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Pelanggan Duplikat',
+        email: 'baru@sportiva.co.id',
+        phone: '081299887766',
+        password: 'PasswordKuat123',
+      }),
+    });
+    assert.strictEqual(dupRegRes.status, 409);
+
+    const wrongPassRes = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'baru@sportiva.co.id', password: 'SalahPassword' }),
+    });
+    assert.strictEqual(wrongPassRes.status, 401);
+
+    const okLoginRes = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'baru@sportiva.co.id', password: 'PasswordKuat123' }),
+    });
+    const okLoginJson = await okLoginRes.json();
+    assert.strictEqual(okLoginRes.status, 200);
+    assert.ok(okLoginJson.data.token);
+
+    const meRes = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Authorization: `Bearer ${okLoginJson.data.token}` },
+    });
+    assert.strictEqual(meRes.status, 200);
+
+    // Cek login username pendek (admin/admin123 & customer/cuss123)
+    const adminShortRes = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin', password: 'admin123' }),
+    });
+    const adminShortJson = await adminShortRes.json();
+    assert.strictEqual(adminShortRes.status, 200);
+    assert.strictEqual(adminShortJson.data.user.role, 'Admin');
+
+    const custShortRes = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'customer', password: 'cuss123' }),
+    });
+    const custShortJson = await custShortRes.json();
+    assert.strictEqual(custShortRes.status, 200);
+    assert.strictEqual(custShortJson.data.user.role, 'Customer');
+
+    record('T08', 'User Auth Database & Password Hash', true, 'Register 201 -> Dup 409 -> Login admin/admin123 & customer/cuss123 200 -> /me 200');
+
+    // T09: Customer Order Creation (Kota Yogyakarta Rule + Atomic Stock Decrement + Voucher)
+    const outsideCityRes = await fetch(`${baseUrl}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${customerToken}`,
+      },
+      body: JSON.stringify({
+        recipient_name: 'Budi Santoso',
+        recipient_phone: '081227889900',
+        shipping_city: 'Kabupaten Sleman',
+        shipping_address: 'Jl. Magelang KM 7 Sleman Yogyakarta',
+        shipping_method_id: 'reguler-diy',
+        shipping_method: 'Kurir Reguler',
+        fulfillment_type: 'delivery',
+        payment_method: 'Virtual Account BCA',
+        items: [{ sku: 'SL-001', quantity: 1 }],
+      }),
+    });
+    assert.strictEqual(outsideCityRes.status, 422);
+
+    const createOrderRes = await fetch(`${baseUrl}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${customerToken}`,
+      },
+      body: JSON.stringify({
+        recipient_name: 'Budi Santoso',
+        recipient_phone: '081227889900',
+        shipping_city: 'Kota Yogyakarta',
+        shipping_address: 'Jl. Malioboro No. 88, Kota Yogyakarta',
+        shipping_method_id: 'reguler-diy',
+        shipping_method: 'Kurir Reguler',
+        fulfillment_type: 'delivery',
+        payment_method: 'Virtual Account BCA',
+        promo_code: 'SPORTIVA10',
+        items: [{ sku: 'SL-001', quantity: 2 }],
+      }),
+    });
+    const createdOrderJson = await createOrderRes.json();
+    assert.strictEqual(createOrderRes.status, 201);
+    assert.strictEqual(createdOrderJson.data.paymentStatus, 'Menunggu');
+    assert.strictEqual(createdOrderJson.data.subtotal, 1000000);
+    assert.strictEqual(createdOrderJson.data.discount, 100000);
+    assert.strictEqual(createdOrderJson.data.shippingCost, 18000);
+    assert.strictEqual(createdOrderJson.data.total, 918000);
+    const createdOrderId = createdOrderJson.data.id;
+    record('T09', 'Customer Order & Aturan Wilayah/Stok', true, 'Sleman delivery 422 -> Kota Yogyakarta 201 + server promo/ongkir');
+
+    // T10: Payment Confirmation Customer -> NFR-03 Block -> Admin Approval (Lunas -> Diproses)
+    const confirmPayRes = await fetch(`${baseUrl}/orders/${createdOrderId}/confirm-payment`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${customerToken}` },
+    });
+    const confirmPayJson = await confirmPayRes.json();
+    assert.strictEqual(confirmPayRes.status, 200);
+    assert.strictEqual(confirmPayJson.data.paymentStatus, 'Menunggu Verifikasi');
+
+    // NFR-03: Belum Lunas tidak boleh masuk Diproses
+    const nfr03Res = await fetch(`${baseUrl}/orders/${createdOrderId}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ orderStatus: 'Diproses', paymentStatus: 'Menunggu Verifikasi' }),
+    });
+    assert.strictEqual(nfr03Res.status, 409);
+
+    // Admin menyetujui Lunas -> Diproses
+    const approveRes = await fetch(`${baseUrl}/orders/${createdOrderId}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ orderStatus: 'Diproses', paymentStatus: 'Lunas' }),
+    });
+    const approveJson = await approveRes.json();
+    assert.strictEqual(approveRes.status, 200);
+    assert.strictEqual(approveJson.data.paymentStatus, 'Lunas');
+    assert.strictEqual(approveJson.data.orderStatus, 'Diproses');
+
+    // Customer cek GET /orders/my melihat status terbaru Lunas
+    const myOrdersRes = await fetch(`${baseUrl}/orders/my`, {
+      headers: { Authorization: `Bearer ${customerToken}` },
+    });
+    const myOrdersJson = await myOrdersRes.json();
+    assert.strictEqual(myOrdersRes.status, 200);
+    assert.ok(myOrdersJson.data.some((o) => o.id === createdOrderId && o.paymentStatus === 'Lunas'));
+    record('T10', 'Persetujuan Pembayaran Admin & NFR-03', true, 'Confirm 200 (Menunggu Verifikasi) -> NFR-03 409 -> Admin Lunas 200 -> Customer /my Lunas');
+
+    console.log('\nRingkasan: 10/10 Skenario Backend E2E Lulus (100% PASS).');
   } finally {
     server.close();
     await sequelize.close();
