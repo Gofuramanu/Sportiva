@@ -33,7 +33,9 @@ export default function CustomerLayout({
     { id: 'catalog', label: 'Beranda', onClick: () => onNavigateHome && onNavigateHome('Semua') },
     { id: 'categories', label: 'Kategori', onClick: () => onNavigateHome && onNavigateHome('Basket') },
     { id: 'stores', label: 'Toko', onClick: () => onNavigateHome && onNavigateHome('Semua') },
-    { id: 'orders', label: 'Status Pesanan', onClick: () => (onOpenOrders ? onOpenOrders() : onNavigateHome && onNavigateHome()) },
+    ...(customerUser
+      ? [{ id: 'orders', label: 'Status Pesanan', onClick: () => (onOpenOrders ? onOpenOrders() : onNavigateHome && onNavigateHome()) }]
+      : []),
   ];
 
   return (
@@ -203,18 +205,6 @@ export default function CustomerLayout({
                     Masuk / Daftar
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => (onOpenOrders ? onOpenOrders() : onOpenCart && onOpenCart())}
-                  aria-label="Akun & Pesanan Saya"
-                  title="Pesanan Saya"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-emerald-400 cursor-pointer"
-                >
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
-                </button>
               </div>
             )}
           </div>

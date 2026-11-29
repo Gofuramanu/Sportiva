@@ -8,7 +8,7 @@ import StockManagementPage from './pages/StockManagementPage';
 import OrderManagementPage from './pages/OrderManagementPage';
 import CustomerPortal from './pages/customer/CustomerPortal';
 import { INITIAL_ORDERS } from './data/adminMockData';
-import { setAuthToken } from './services/api';
+import { getAuthToken, setAuthToken } from './services/api';
 
 const PAGE_HASH_MAP = {
   '#/login': 'P-A00',
@@ -30,7 +30,10 @@ function getInitialPage() {
   if (isShopHash(window.location.hash)) return 'SHOP';
 
   const hashPage = PAGE_HASH_MAP[window.location.hash];
-  if (hashPage) return hashPage;
+  if (hashPage) {
+    if (hashPage !== 'P-A00' && !getAuthToken()) return 'P-A00';
+    return hashPage;
+  }
 
   // Jika URL membawa parameter filter P10 (?q=, ?category=, ?status=), arahkan langsung ke P-A02
   const params = new URLSearchParams(window.location.search);
@@ -75,14 +78,20 @@ export default function App() {
         return;
       }
       const mapped = PAGE_HASH_MAP[window.location.hash];
-      if (mapped) setActivePage(mapped);
+      if (mapped) {
+        setActivePage(mapped !== 'P-A00' && !getAuthToken() ? 'P-A00' : mapped);
+      }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   if (activePage === 'SHOP') {
-    return <CustomerPortal onSwitchToAdmin={() => navigateTo('P-A01')} />;
+    return (
+      <CustomerPortal
+        onSwitchToAdmin={() => navigateTo(getAuthToken() ? 'P-A01' : 'P-A00')}
+      />
+    );
   }
 
   if (activePage === 'P-A00') {

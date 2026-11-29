@@ -18,7 +18,7 @@ import OrderStatusPage from './OrderStatusPage';
 import CustomerLoginPage, { CUSTOMER_SESSION_KEY } from './CustomerLoginPage';
 
 const CART_STORAGE_KEY = 'sportiva_customer_cart_v1';
-const PROTECTED_CHECKOUT_SCREENS = new Set(['checkout', 'shipping', 'confirm', 'payment']);
+const PROTECTED_CHECKOUT_SCREENS = new Set(['checkout', 'shipping', 'confirm', 'payment', 'status']);
 
 function getInitialCustomerSession() {
   try {
@@ -32,13 +32,13 @@ function getInitialCustomerSession() {
 }
 
 const DEFAULT_SHIPPING_INFO = {
-  recipientName: 'Budi Santoso',
-  phone: '0812-2745-8890',
+  recipientName: '',
+  phone: '',
   city: 'Kota Yogyakarta',
-  district: 'Gondokusuman',
-  postalCode: '55223',
-  address: 'Jl. Prof. Dr. Yohanes No. 24, Sagan, Terban',
-  notes: 'Titip di pos satpam jika tidak ada di tempat',
+  district: '',
+  postalCode: '',
+  address: '',
+  notes: '',
 };
 
 function buildCartItem(product, { size, color, qty = 1, store } = {}) {
@@ -85,20 +85,7 @@ function getInitialCart() {
     // Ignore storage read errors
   }
 
-  return [
-    buildCartItem(CUSTOMER_PRODUCTS[0], {
-      size: CUSTOMER_PRODUCTS[0].sizes?.[2] || '42',
-      color: CUSTOMER_PRODUCTS[0].colors?.[0],
-      qty: 1,
-      store: STORE_BRANCHES[0],
-    }),
-    buildCartItem(CUSTOMER_PRODUCTS[1], {
-      size: CUSTOMER_PRODUCTS[1].sizes?.[0] || '3U / G5',
-      color: CUSTOMER_PRODUCTS[1].colors?.[0],
-      qty: 1,
-      store: STORE_BRANCHES[2],
-    }),
-  ];
+  return [];
 }
 
 function parseShopRoute(hash) {
@@ -264,6 +251,8 @@ export default function CustomerPortal({ onSwitchToAdmin }) {
       // Ignore storage error
     }
     setCustomerUser(null);
+    setActiveOrder(null);
+    setShippingInfo(DEFAULT_SHIPPING_INFO);
     setPendingCheckoutHash('');
     navigateShop('#/shop');
   };
