@@ -15,6 +15,7 @@ if (connectionUrl) {
 
   sequelize = new Sequelize(connectionUrl, {
     dialect: 'postgres',
+    dialectModule: require('pg'),
     logging: false,
     pool: {
       max: 5,
